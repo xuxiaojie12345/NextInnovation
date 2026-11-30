@@ -18,8 +18,14 @@ import {
   JINAN_TARGET_RATE,
 } from '../data/jinanStats';
 import type { JinanDept, JinanWeeklyStat } from '../data/jinanStats';
-import type { Department, Project } from '../WorkStatus/types';
+import type {
+  Department,
+  Personnel,
+  Project,
+  WorkStatusRow,
+} from '../WorkStatus/types';
 import type { WorkStatusData } from '../data/yearStore';
+import { httpRequest } from '../utils/http';
 import { getWorkStatusJinanWeeklyStats } from '../data/jinanStatsFromWorkStatus';
 import { getJinanTargetDepartmentIds } from '../data/departmentRules';
 import { departmentLabelOf, departmentNameOf } from '../data/departmentUtils';
@@ -54,6 +60,68 @@ const rateCell = (v: number) => (
 
 /** 指標値のセル表示（数値 + 単位） */
 const cellText = (row: MetricRow, v: number) => `${v} ${row.unit}`;
+
+/**
+ * 最新の要員一覧を取得する（GET /api/kadou/personnel/{year}）。
+ *
+ * NOTE: 要員管理画面で追加・削除した要員を統計へ即時反映するために使う。
+ *       App の store.workStatus.rows は「ログイン / 年度切替 / 保存」の
+ *       タイミングでしか読み直されないため、要員管理で増減しても稼働表の行
+ *       （＝統計の総人数の母数）が古いままになり、統計が更新されない。
+ *       ここで要員マスタを取り直し、稼働表の行へ合成して母数を最新化する。
+ */
+const fetchLatestPersonnel = async (year: number): Promise<Personnel[]> => {
+  const list = await httpRequest<
+    {
+      employeeNo: string;
+      name?: string;
+      departmentId?: string | null;
+      role?: string;
+      leavePlan?: string | null;
+    }[]
+  >(`/api/kadou/personnel/${year}`, { retry: true });
+  return (list ?? []).map((p) => ({
+    employeeNo: p.employeeNo,
+    name: p.name ?? '',
+    departmentId: p.departmentId == null ? '' : String(p.departmentId),
+    role: p.role ?? '',
+    leavePlan: p.leavePlan ?? undefined,
+  }));
+};
+
+/**
+ * 稼働表の行に「新規追加された要員」を反映した行一覧を作る。
+ *
+ *   - 要員マスタに居るが稼働表に行が無い人 → 年度全体が有効な行として追加する
+ *     （異動が無い新人は 1 行で年度を通して在籍する）
+ *   - 既存の行（異動で分割された行など）→ そのまま残す
+ *
+ * NOTE: 既存行の所属は「異動前後の期間」を持つため、要員マスタの現在所属で
+ *       上書きしない（異動履歴を壊さないため）。
+ *
+ * NOTE: 要員の「削除」は App 側（handleDeletePersonnel）が workStatus.rows から
+ *       も同時に取り除くため、ここでは扱わない。
+ */
+const mergePersonnelIntoRows = (
+  rows: WorkStatusRow[],
+  personnel: Personnel[],
+): WorkStatusRow[] => {
+  /** 稼働表の行に居る社員番号 */
+  const rowNos = new Set(rows.map((r) => r.employeeNo));
+
+  // 要員マスタに居るが稼働表に行が無い人を追加する（有効期間の指定なし = 年度全体）
+  const added: WorkStatusRow[] = personnel
+    .filter((p) => !rowNos.has(p.employeeNo))
+    .map((p) => ({
+      key: `personnel-${p.employeeNo}`,
+      employeeNo: p.employeeNo,
+      departmentId: p.departmentId,
+      transferFlag: '0',
+      leavePlan: p.leavePlan,
+    }));
+
+  return added.length === 0 ? rows : [...rows, ...added];
+};
 
 /** 指標の定義（週次テーブル・折れ線グラフで共用） */
 interface MetricDef {
@@ -222,6 +290,62 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
   const [total, setTotal] = useState<JinanWorkRateTotal | null>(null);
 
   /**
+   * 最新の要員一覧（要員管理画面での追加・削除を統計へ即時反映するため）。
+   * null = 未取得（取得できるまでは props の稼働表だけで集計する）。
+   */
+  const [personnel, setPersonnel] = useState<Personnel[] | null>(null);
+
+  /**
+   * 稼働表（props）に最新の要員一覧を合成した集計用データ。
+   *
+   * NOTE: 要員管理画面で要員を追加・削除すると、DB と props の personnel は
+   *       更新されるが props の workStatus.rows は読み直されないため、
+   *       総人数の母数（稼働表の行）が古いままになる。
+   *       最新の要員一覧で行を補正し、画面を開き直した時点で統計へ反映する。
+   */
+  const effectiveWorkStatus = useMemo<WorkStatusData>(
+    () =>
+      personnel === null
+        ? workStatus
+        : {
+            ...workStatus,
+            rows: mergePersonnelIntoRows(workStatus.rows ?? [], personnel),
+          },
+    [workStatus, personnel],
+  );
+
+  /**
+   * 最新の要員一覧を取得する。
+   * 取得できなかった場合（通信異常・システムエラー）は null に戻し、
+   * props の稼働表だけで集計を続ける（画面は操作可能なまま）。
+   */
+  const reloadPersonnel = useCallback(async () => {
+    try {
+      const list = await fetchLatestPersonnel(year);
+      setPersonnel(list);
+    } catch (e) {
+      // システムエラー（5xx / タイムアウト / ネットワーク断）は異常画面へ遷移させる
+      if (notifySystemError(e)) return;
+      setPersonnel(null);
+    }
+  }, [year]);
+
+  /** この画面が表示されたとき・タブへ戻ってきたときに要員一覧を取り直す */
+  useEffect(() => {
+    if (!active) return;
+    void reloadPersonnel();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void reloadPersonnel();
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [active, reloadPersonnel]);
+
+  /**
    * 済南拠点の集計対象部門（部門マスタで 拠点＝済南 かつ 協力会社以外）
    * 拠点を天津に変更した部門・協力会社は集計対象から外れる。
    * 年度別の固定モック一覧は使わない（部門管理の追加・削除がそのまま反映される）。
@@ -268,6 +392,9 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
   /** 当年か（当年だけ「今週の集計」を出す） */
   const isCurrentYear = year === today.year();
 
+  /** 年度末の週キー（12月31日を含む週の月曜 'YYYY-MM-DD'） */
+  const yearEndWeekKey = useMemo(() => weekKeyOf(dayjs(`${year}-12-31`)), [year]);
+
   /**
    * 集計基準週（月曜 'YYYY-MM-DD'）。
    * 当年は今日を含む週、それ以外の年度は年度末の週。
@@ -275,8 +402,8 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
    *       明示的に渡すため、先に確定させる（weeks に依存しない）。
    */
   const currentWeekKey = useMemo(
-    () => (isCurrentYear ? weekKeyOf(today) : '') ,
-    [isCurrentYear, today],
+    () => (isCurrentYear ? weekKeyOf(today) : yearEndWeekKey),
+    [isCurrentYear, today, yearEndWeekKey],
   );
 
   /** 済南全社（対象部門の合計）の週次統計（保存済みの稼働表から算出） */
@@ -286,10 +413,10 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
         JINAN_ALL_LABEL,
         year,
         departments,
-        workStatus,
+        effectiveWorkStatus,
         projects,
       ),
-    [departments, year, workStatus, projects],
+    [departments, year, effectiveWorkStatus, projects],
   );
 
   /** 週列（当年分／月曜始まり） */
@@ -303,15 +430,11 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
   );
 
   /**
-   * 基準週が未確定（当年以外で週データが無い等）の場合だけ、
-   * 年度末の週で補完する（既定値を空にしない）。
+   * 基準週（バックエンドへ渡す月曜 'YYYY-MM-DD'）。
+   * currentWeekKey は当年 = 当週 / それ以外 = 年度末週で常に確定しているため、
+   * そのまま使う。
    */
-  const baseWeekKey = useMemo(
-    () =>
-      currentWeekKey ||
-      (weeks.length > 0 ? weeks[weeks.length - 1].key : ''),
-    [currentWeekKey, weeks],
-  );
+  const baseWeekKey = currentWeekKey;
 
   /**
    * 済南全社の集計（9 項目）はバックエンドの統計 API から取得する。
@@ -400,7 +523,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
           departmentId,
           year,
           departments,
-          workStatus,
+          effectiveWorkStatus,
           projects,
         ).forEach((s) => {
           values[s.weekKey] = m.value(s);
@@ -422,7 +545,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
       });
     });
     return rows;
-  }, [departments, departmentMaster, year, workStatus, projects]);
+  }, [departments, departmentMaster, year, effectiveWorkStatus, projects]);
 
   /**
    * 今週の集計（当週 = 今日を含む週の実績値）
@@ -499,7 +622,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
             departmentId,
             year,
             departments,
-            workStatus,
+            effectiveWorkStatus,
             projects,
           ).forEach((s) => {
             values.set(s.weekKey, m.value(s));
@@ -521,7 +644,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
 
         return { metric: m, data };
       }),
-    [chartSeries, departments, weeks, year, workStatus, projects],
+    [chartSeries, departments, weeks, year, effectiveWorkStatus, projects],
   );
 
   /**
@@ -710,9 +833,9 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
         </Space>
       </div>
 
-      {/* 済南全社の集計（9 項目） */}
+      {/* 集計（当年 = 今週 / 過年度 = 年度末週） */}
       <Card
-        title={`${JINAN_ALL_LABEL}の集計`}
+        title={`${isCurrentYear ? '今週の集計' : '年度末週の集計'}（${JINAN_ALL_LABEL}／${week.label}）`}
         className='screen-card jinan-card-full'
         extra={<Text type='secondary'>目標稼働率 {JINAN_TARGET_RATE}%</Text>}
       >
