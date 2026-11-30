@@ -1,6 +1,8 @@
 """要員稼働管理画面（WorkStatus）のスキーマ定義"""
+
 from typing import Optional
 
+from app.schemas.commonUtils import PersonnelDto
 from pydantic import BaseModel
 
 
@@ -12,16 +14,6 @@ class DepartmentDto(BaseModel):
     alisa: Optional[str] = ""
     location: Optional[str] = None
     kind: str = "dept"
-
-
-class PersonnelDto(BaseModel):
-    """要員マスタ（employeeNo で 氏名・役割・退場予定 を解決する用）"""
-
-    employeeNo: str
-    name: str = ""
-    departmentId: Optional[str] = None
-    role: str = ""
-    leavePlan: Optional[str] = None
 
 
 class ProjectDto(BaseModel):
@@ -68,7 +60,7 @@ class WorkStatusDataDto(BaseModel):
 
     rows: list[WorkStatusRowDto] = []
     # 割当：employeeNo → { 週キー(月曜YYYY-MM-DD): sys_project_id or 'UNASSIGN' }
-    assignment: dict[str, dict[str, str]] = {}
+    assignment: dict[str, dict[str, str | None]] = {}
     # 無償支援（BUFFER）：employeeNo → { 週キー: true }（非BUFFER週はキー無し）
     unpaid: dict[str, dict[str, bool]] = {}
     # 楽観ロック用の版：employeeNo → { 週キー: version }

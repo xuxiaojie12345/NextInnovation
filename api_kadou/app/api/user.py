@@ -1,6 +1,3 @@
-from fastapi import APIRouter, Depends, Header
-from sqlalchemy.orm import Session
-
 from app.db.session import get_db
 from app.schemas.user import (
     User,
@@ -14,6 +11,8 @@ from app.services.user import (
     list_users,
     update_user,
 )
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/users", tags=["kadou"])
 
@@ -62,9 +61,7 @@ def edit_user(
 
 
 @router.delete("/delete/{userId}", response_model=UserDeleteResult)
-def remove_user(
-    userId: str, db: Session = Depends(get_db)
-):
+def remove_user(userId: str, db: Session = Depends(get_db)):
     """ユーザー管理画面：ユーザーを削除する。"""
     delete_user(db, userId)
     return UserDeleteResult(code=0)

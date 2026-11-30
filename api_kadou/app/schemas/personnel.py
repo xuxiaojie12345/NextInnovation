@@ -1,12 +1,10 @@
-"""要員情報画面（PersonnelInfoScreen）のスキーマ定義"""
 from typing import Optional
 
 from pydantic import BaseModel
 
 
+# 要員情報（GET /api/kadou/personnel/{employeeNo}/{year} のレスポンス）
 class PersonnelInfo(BaseModel):
-    """要員情報（GET /api/kadou/personnel/{employeeNo}/{year} のレスポンス）"""
-
     id: Optional[str] = None
     employeeNo: str
     name: str
@@ -15,16 +13,14 @@ class PersonnelInfo(BaseModel):
     leavePlan: Optional[str] = None
 
 
+# 登録要員数（GET /api/kadou/personnel/count/{year} のレスポンス）
 class PersonnelCount(BaseModel):
-    """登録要員数（GET /api/kadou/personnel/count/{year} のレスポンス）"""
-
     year: str
     count: int
 
 
+# 一括取り込みの1件分（社員番号 / 名前 / 役割 / 所属）
 class PersonnelImportRow(BaseModel):
-    """一括取り込みの1件分（社員番号 / 名前 / 役割 / 所属）"""
-
     employeeNo: str
     name: str
     role: str = ""
@@ -33,9 +29,8 @@ class PersonnelImportRow(BaseModel):
     line: Optional[int] = None
 
 
+# 一括取り込みリクエスト
 class PersonnelImportRequest(BaseModel):
-    """一括取り込みリクエスト（POST /api/kadou/personnel/import/{year}）"""
-
     rows: list[PersonnelImportRow]
     # true = 検証のみ（DB へは書き込まない）
     dryRun: bool = False
@@ -43,9 +38,8 @@ class PersonnelImportRequest(BaseModel):
     overwrite: bool = False
 
 
+# 一括取り込みの結果
 class PersonnelImportResult(BaseModel):
-    """一括取り込みの結果"""
-
     added: int = 0
     updated: int = 0
     skipped: int = 0
@@ -68,12 +62,8 @@ class PersonnelImportResult(BaseModel):
     warnings: list[str] = []
 
 
+# 要員の保存リクエスト
 class PersonnelSaveRequest(BaseModel):
-    """要員の保存リクエスト（PUT /api/kadou/personnel/{employeeNo}/{year}）
-
-    年度 + 社員番号で既存データを判定し、存在すれば更新・なければ追加する。
-    """
-
     name: str
     # 所属は部門ID（部門マスタの departmentId）で受け取る
     departmentId: Optional[str] = None
@@ -81,20 +71,15 @@ class PersonnelSaveRequest(BaseModel):
     leavePlan: Optional[str] = None
 
 
+# 要員削除レスポンス（DELETE）
 class PersonnelDeleteResult(BaseModel):
-    """要員削除レスポンス（DELETE）"""
-
     code: int = 0
     # 実際に削除した週割当件数（要員マスタ削除時のカスケード削除）
     deletedWeeklyCount: int = 0
 
 
+# 週割当件数
 class PersonnelWeeklyCount(BaseModel):
-    """週割当件数（GET /api/kadou/personnel/{employeeNo}/{year}/weekly-count）
-
-    要員削除の確認ダイアログで「週割当も削除するか」を判断するために使う。
-    """
-
     year: str
     employeeNo: str
     # jn_weekly_assignment_table の当該年度・社員番号の件数

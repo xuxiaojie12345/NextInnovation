@@ -1,10 +1,9 @@
+from app.core.settings import settings
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from app.core.settings import settings
 
 DB_URL = (
-    f"mysql+pymysql://{settings.DB_USER}:{settings.DB_PASS}"
-    f"@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
+    f"mysql+pymysql://{settings.DB_USER}:{settings.DB_PASS}@{settings.DB_HOST}:{settings.DB_PORT}/{settings.DB_NAME}"
 )
 
 engine = create_engine(
@@ -17,7 +16,6 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def get_db():
-    """FastAPI依赖：获取数据库会话（请求异常时自动 rollback）"""
     db = SessionLocal()
     try:
         yield db

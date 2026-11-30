@@ -28,7 +28,7 @@ def code_from_status(status: int) -> str:
     return "SYSTEM_ERROR" if status >= 500 else "KADOU_BAD_REQUEST"
 
 
-def BusinessException(status_code: Number, message_id: str, params: list[str] | None = None):
+def BusinessException(status_code: int, message_id: str, params: list[str] | None = None) -> HTTPException:
     match status_code:
         case 400:
             if params is not None:
@@ -109,6 +109,15 @@ def BusinessException(status_code: Number, message_id: str, params: list[str] | 
                 detail={"code": "VALIDATION_ERROR", "message": message_id, "detail": "validation"},
             )
         case 500:
+            if params is not None:
+                return HTTPException(
+                    status_code=status_code,
+                    detail={"code": "KADOU_BAD_REQUEST", "message": message_id, "detail": "auth", "params": params},
+                )
+            return HTTPException(
+                status_code=status_code, detail={"code": "SYSTEM_ERROR", "message": message_id, "detail": "server"}
+            )
+        case _:
             if params is not None:
                 return HTTPException(
                     status_code=status_code,

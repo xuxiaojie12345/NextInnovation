@@ -1,10 +1,9 @@
+from app.core.errors import BusinessException
+from app.schemas.holiday import HolidayImportRequest, HolidayRequest, HolidaysResponse
+from app.sql.sql_Init import load_sql
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-
-from app.core.errors import BusinessException
-from app.schemas.holiday import HolidayImportRequest, HolidayRequest, HolidaysResponse
-from app.sql import load_sql
 
 
 # 休日情報取得
@@ -28,11 +27,12 @@ def add_holiday(
     db: Session, addHolidayRequest: HolidayRequest, x_user_id: str | None, year: str
 ) -> list[HolidaysResponse]:
     findby_sql = load_sql("holidays.sql", "findby_holiday_date_all")
-    findby_result = db.execute(text(findby_sql)).fetchall()
-    holidayDate: set[str] = [row.holiday_date for row in findby_result]
+    conn = db.connection()
+    findby_result = conn.execute(text(findby_sql)).fetchall()
+    holidayDate: set[str] = {row.holiday_date for row in findby_result}
     if addHolidayRequest.data not in holidayDate:
         sql = load_sql("holidays.sql", "add_holiday")
-        result = db.execute(
+        result = conn.execute(
             text(sql),
             {
                 "year_id": addHolidayRequest.data[:4],
@@ -63,7 +63,8 @@ def update_holiday(
     id: int,
 ) -> list[HolidaysResponse]:
     sql = load_sql("holidays.sql", "update_holiday")
-    result = db.execute(
+    conn = db.connection()
+    result = conn.execute(
         text(sql),
         {
             "year_id": year,
@@ -83,7 +84,8 @@ def update_holiday(
 # 休日情報削除
 def delete_holiday(db: Session, id: int, year: str) -> list[HolidaysResponse]:
     sql = load_sql("holidays.sql", "delete_holiday")
-    result = db.execute(text(sql), {"holiday_id": id, "year_id": year})
+    conn = db.connection()
+    result = conn.execute(text(sql), {"holiday_id": id, "year_id": year})
     if result.rowcount <= 0:
         raise BusinessException(status_code=401, message_id="E_KADOU_025")
     db.commit()
@@ -97,13 +99,14 @@ def import_holiday(
     x_user_id: str | None,
     year: str,
 ) -> list[HolidaysResponse]:
+    conn = db.connection()
     findby_sql = load_sql("holidays.sql", "findby_holiday_date_all")
-    findby_result = db.execute(text(findby_sql)).fetchall()
+    findby_result = conn.execute(text(findby_sql)).fetchall()
     holidayDate: list[str] = [row.holiday_date for row in findby_result]
     addDatalist = list(filter(lambda d: d.strip() not in holidayDate, holidayImportRequest.data))
     import_sql = load_sql("holidays.sql", "import_holiday")
     for addData in addDatalist:
-        import_result = db.execute(
+        import_result = conn.execute(
             text(import_sql),
             {"year_id": addData[:4], "holiday_date": addData, "user_id": x_user_id},
         )

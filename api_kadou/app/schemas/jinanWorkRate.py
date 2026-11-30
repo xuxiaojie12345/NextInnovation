@@ -1,12 +1,10 @@
-"""済南稼働率統計画面（JinanWorkRateScreen）のスキーマ定義"""
 from typing import Optional
 
 from pydantic import BaseModel
 
 
+# 部門別の統計値（GET /api/kadou/{year}/stats/jinan の departments 要素）
 class JinanDepartmentStat(BaseModel):
-    """部門別の統計値（GET /api/kadou/{year}/stats/jinan の departments 要素）"""
-
     # 部門ID（部門マスタの department_id）
     departmentId: str
     # 部門名
@@ -31,12 +29,8 @@ class JinanDepartmentStat(BaseModel):
     contractRate: float = 0.0
 
 
+# 済南拠点全体（対象部門の合計）の統計値。
 class JinanWorkRateStat(BaseModel):
-    """済南拠点全体（対象部門の合計）の統計値。
-
-    部門別の値と同じ項目を返す（画面は「全社」の表示に使う）。
-    """
-
     headcount: int = 0
     leavers: int = 0
     activeTotal: int = 0
@@ -48,13 +42,8 @@ class JinanWorkRateStat(BaseModel):
     contractRate: float = 0.0
 
 
+# 済南稼働率統計レスポンス
 class JinanWorkRateResponse(BaseModel):
-    """済南稼働率統計レスポンス
-
-    API_ID  : JinanWorkRateScreen
-    API_PATH: /api/kadou/{year}/stats/jinan
-    """
-
     # 対象年度
     year: str
     # 集計対象拠点（'JN'）

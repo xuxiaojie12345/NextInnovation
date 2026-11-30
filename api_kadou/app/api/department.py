@@ -1,6 +1,3 @@
-from fastapi import APIRouter, Depends, Header
-from sqlalchemy.orm import Session
-
 from app.db.session import get_db
 from app.schemas.department import (
     Department,
@@ -14,25 +11,26 @@ from app.services.department import (
     list_departments,
     update_department,
 )
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/api/kadou", tags=["kadou"])
 
+
+# 部門管理画面：指定年度の部門一覧を返す。
 @router.get("/departments/{year}", response_model=list[Department])
 def get_departments(year: str, db: Session = Depends(get_db)):
-    """部門管理画面：指定年度の部門一覧を返す。"""
     return list_departments(db, year)
 
 
-@router.post(
-    "/departments/{year}", response_model=Department, status_code=201
-)
+# 部門管理画面：部門を追加して作成した部門を返す。
+@router.post("/departments/{year}", response_model=Department, status_code=201)
 def add_department(
     year: str,
     payload: DepartmentCreate,
     db: Session = Depends(get_db),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ):
-    """部門管理画面：部門を追加して作成した部門を返す。"""
     return Department(
         **create_department(
             db,
@@ -43,6 +41,7 @@ def add_department(
     )
 
 
+# 部門管理画面：部門を更新して更新後の部門を返す。
 @router.put("/departments/{year}/{id}", response_model=Department)
 def edit_department(
     year: str,
@@ -51,7 +50,6 @@ def edit_department(
     db: Session = Depends(get_db),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ):
-    """部門管理画面：部門を更新して更新後の部門を返す。"""
     return Department(
         **update_department(
             db,
@@ -63,10 +61,8 @@ def edit_department(
     )
 
 
+# 部門管理画面：部門を削除する。
 @router.delete("/departments/{year}/{id}", response_model=DepartmentDeleteResult)
-def remove_department(
-    year: str, id: str, db: Session = Depends(get_db)
-):
-    """部門管理画面：部門を削除する。"""
+def remove_department(year: str, id: str, db: Session = Depends(get_db)):
     delete_department(db, year, id)
     return DepartmentDeleteResult(code=0)

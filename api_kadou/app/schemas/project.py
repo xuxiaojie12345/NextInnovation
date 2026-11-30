@@ -1,4 +1,3 @@
-"""プロジェクト管理画面（ProjectManagementScreen）のスキーマ定義"""
 from typing import Optional, Union
 
 from pydantic import BaseModel
