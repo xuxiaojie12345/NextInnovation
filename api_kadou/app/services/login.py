@@ -1,8 +1,8 @@
 from datetime import datetime
 
 from app.core.errors import BusinessException
+from app.db.sql_Init import load_sql
 from app.schemas.login import LoginResponse
-from app.sql.sql_Init import load_sql
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 

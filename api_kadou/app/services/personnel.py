@@ -1,6 +1,7 @@
 from app.core.audit import normalize_op_user, system_now
 from app.core.errors import BusinessException
 from app.db.commonUtils import _current_personnel, _personnel_rows
+from app.db.sql_Init import load_sql
 from app.schemas.commonUtils import PersonnelDto
 from app.schemas.personnel import (
     PersonnelImportRequest,
@@ -8,7 +9,6 @@ from app.schemas.personnel import (
     PersonnelImportRow,
     PersonnelSaveRequest,
 )
-from app.sql.sql_Init import load_sql
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -37,7 +37,7 @@ def list_personnel(db: Session, year_id: int) -> list[PersonnelDto]:
 def get_personnel(db: Session, year_id: str, employee_no: str) -> dict | None:
     row = (
         db.execute(
-            text(load_sql("personnel/personnel_select.sql")),
+            text(load_sql("personnel.sql", "personnel_select")),
             {"year_id": year_id, "employee_no": employee_no},
         )
         .mappings()
@@ -132,7 +132,7 @@ def save_personnel(
         # 既存データ → 更新
         # NOTE: 所属は更新時に変更できない（画面の「所属は変更不可」仕様）
         db.execute(
-            text(load_sql("personnel/personnel_save_update.sql")),
+            text(load_sql("personnel.sql", "personnel_save_update")),
             {
                 "year_id": year_id,
                 "employee_no": employee_no,
@@ -153,7 +153,7 @@ def save_personnel(
         raise ValueError("所属を選択してください。")
 
     db.execute(
-        text(load_sql("personnel/personnel_insert.sql")),
+        text(load_sql("personnel.sql", "personnel_insert")),
         {
             "year_id": year_id,
             "employee_no": employee_no,
@@ -183,7 +183,7 @@ def save_personnel(
 def count_weekly_assignments(db: Session, year_id: str, employee_no: str) -> int:
     return int(
         db.execute(
-            text(load_sql("personnel/weekly_assignment_count.sql")),
+            text(load_sql("personnel.sql", "weekly_assignment_count")),
             {"year_id": year_id, "employee_no": employee_no},
         ).scalar_one()
     )
@@ -197,14 +197,14 @@ def delete_personnel(
 ) -> bool:
     conn = db.connection()
     res = conn.execute(
-        text(load_sql("personnel/personnel_delete.sql")),
+        text(load_sql("personnel.sql", "personnel_delete")),
         {"year_id": year_id, "employee_no": employee_no},
     )
     deleted = res.rowcount > 0
 
     if deleted:
         db.execute(
-            text(load_sql("personnel/weekly_assignment_delete.sql")),
+            text(load_sql("personnel.sql", "weekly_assignment_delete")),
             {"year_id": year_id, "employee_no": employee_no},
         )
 
@@ -217,7 +217,7 @@ def _resolve_department_id(db: Session, year_id: str, department_name: str) -> s
     if not department_name:
         return None
     return db.execute(
-        text(load_sql("personnel/department_by_name.sql")),
+        text(load_sql("personnel.sql", "department_by_name")),
         {"year_id": year_id, "department_name": department_name},
     ).scalar()
 
@@ -253,7 +253,7 @@ def _fill_duplicated_info(
             continue
         existing = (
             db.execute(
-                text(load_sql("personnel/personnel_select.sql")),
+                text(load_sql("personnel.sql", "personnel_select")),
                 {"year_id": year_id, "employee_no": normalized_no},
             )
             .mappings()
@@ -372,7 +372,7 @@ def import_personnel(
     for r in pending_department_rows:
         exists = (
             db.execute(
-                text(load_sql("personnel/personnel_exists.sql")),
+                text(load_sql("personnel.sql", "personnel_exists")),
                 {"year_id": year_id, "employee_no": r.employeeNo},
             ).first()
             is not None
@@ -405,7 +405,7 @@ def import_personnel(
             continue
         exists = (
             db.execute(
-                text(load_sql("personnel/personnel_exists.sql")),
+                text(load_sql("personnel.sql", "personnel_exists")),
                 {"year_id": year_id, "employee_no": row.employeeNo},
             ).first()
             is not None
@@ -440,7 +440,7 @@ def import_personnel(
     for row, _ in dup_rows:
         existing = (
             db.execute(
-                text(load_sql("personnel/personnel_select.sql")),
+                text(load_sql("personnel.sql", "personnel_select")),
                 {"year_id": year_id, "employee_no": row.employeeNo},
             )
             .mappings()
@@ -481,7 +481,7 @@ def import_personnel(
         no = row.employeeNo
 
         db.execute(
-            text(load_sql("personnel/personnel_insert.sql")),
+            text(load_sql("personnel.sql", "personnel_insert")),
             {
                 "year_id": year_id,
                 "employee_no": no,
@@ -504,7 +504,7 @@ def import_personnel(
         no = row.employeeNo
         current = (
             db.execute(
-                text(load_sql("personnel/personnel_select.sql")),
+                text(load_sql("personnel.sql", "personnel_select")),
                 {"year_id": year_id, "employee_no": no},
             )
             .mappings()
@@ -517,7 +517,7 @@ def import_personnel(
         role = row.role or current["role"]
 
         db.execute(
-            text(load_sql("personnel/personnel_update.sql")),
+            text(load_sql("personnel.sql", "personnel_update")),
             {
                 "year_id": year_id,
                 "employee_no": no,

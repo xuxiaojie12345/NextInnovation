@@ -1,7 +1,7 @@
 import re
 from pathlib import Path
 
-SQL_DIR = Path(__file__).resolve().parent
+SQL_DIR = Path(__file__).resolve().parent.parent
 
 # セクション見出し（例: "-- :name: list"）
 _SECTION_RE = re.compile(r"^--\s*:name:\s*(\S+)\s*$", re.MULTILINE)
@@ -13,7 +13,7 @@ _SECTION_RE = re.compile(r"^--\s*:name:\s*(\S+)\s*$", re.MULTILINE)
 # filename SQLファイル名
 # name SQL名
 def load_sql(filename: str, name: str | None = None) -> str:
-    path = SQL_DIR / filename
+    path = SQL_DIR / "sql" / filename
     if not path.is_file():
         raise FileNotFoundError(f"SQL ファイルが見つかりません: {path}")
     sql = path.read_text(encoding="utf-8")

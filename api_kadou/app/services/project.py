@@ -1,5 +1,6 @@
 from app.core.audit import system_now
 from app.core.errors import BusinessException
+from app.db.sql_Init import load_sql
 from app.schemas.project import (
     ProjectDeleteResult,
     ProjectImportRequest,
@@ -8,7 +9,6 @@ from app.schemas.project import (
     ProjectImportWarning,
     ProjectSaveRequest,
 )
-from app.sql.sql_Init import load_sql
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -234,7 +234,7 @@ def build_project_abbr(customer: str, case_name: str, team: str, sub_team: str) 
 
 # 指定年度のプロジェクト一覧を返す。
 def list_projects(db: Session, year_id: str) -> list[dict]:
-    rows = db.execute(text(load_sql("project/projects_select.sql")), {"year_id": year_id}).mappings().all()
+    rows = db.execute(text(load_sql("project.sql", "projects_select")), {"year_id": year_id}).mappings().all()
     return [_row_to_project(r) for r in rows]
 
 
@@ -242,7 +242,7 @@ def list_projects(db: Session, year_id: str) -> list[dict]:
 def get_project(db: Session, year_id: str, sys_project_id: str) -> dict | None:
     row = (
         db.execute(
-            text(load_sql("project/project_select.sql")),
+            text(load_sql("project.sql", "project_select")),
             {"year_id": year_id, "sys_project_id": sys_project_id},
         )
         .mappings()
@@ -253,7 +253,7 @@ def get_project(db: Session, year_id: str, sys_project_id: str) -> dict | None:
 
 # 既存の sys_project_id の最大値 + 1 でシステム項目IDを採番する。
 def _next_project_id(db: Session, year_id: str) -> int:
-    rows = db.execute(text(load_sql("project/project_max_id.sql")), {"year_id": year_id}).scalars().all()
+    rows = db.execute(text(load_sql("project.sql", "project_max_id")), {"year_id": year_id}).scalars().all()
     nums = [int(n) for n in rows if n is not None]
     return (max(nums) if nums else 0) + 1
 
@@ -262,7 +262,7 @@ def _next_project_id(db: Session, year_id: str) -> int:
 def project_exists(db: Session, year_id: str, sys_project_id: str) -> bool:
     return (
         db.execute(
-            text(load_sql("project/project_exists.sql")),
+            text(load_sql("project.sql", "project_exists")),
             {"year_id": year_id, "sys_project_id": sys_project_id},
         ).first()
         is not None
@@ -274,7 +274,7 @@ def create_project(db: Session, year_id: str, data: dict, op_user: str = _DEFAUL
     _check_length(data)
     sys_project_id = _next_project_id(db, year_id)
     db.execute(
-        text(load_sql("project/project_insert.sql")),
+        text(load_sql("project.sql", "project_insert")),
         {
             "year_id": year_id,
             "sys_project_id": sys_project_id,
@@ -325,7 +325,7 @@ def update_project(
         return None
     _check_length(data)
     db.execute(
-        text(load_sql("project/project_update.sql")),
+        text(load_sql("project.sql", "project_update")),
         {
             "year_id": year_id,
             "sys_project_id": sys_project_id,
@@ -350,7 +350,7 @@ def update_project(
 def delete_project(db: Session, year_id: str, sys_project_id: str) -> bool:
     conn = db.connection()
     res = conn.execute(
-        text(load_sql("project/project_delete.sql")),
+        text(load_sql("project.sql", "project_delete")),
         {"year_id": year_id, "sys_project_id": sys_project_id},
     )
     db.commit()
@@ -420,7 +420,7 @@ def _dept_match_key(value) -> str:
 def _department_index(db: Session, year_id: str) -> dict[str, list[str]]:
     rows = (
         db.execute(
-            text(load_sql("project/department_resolve.sql")),
+            text(load_sql("project.sql", "department_resolve")),
             {"year_id": year_id},
         )
         .mappings()
@@ -458,17 +458,14 @@ def _resolve_department_id(index: dict[str, list[str]], department: str, year_id
 def _existing_project_map(db: Session, year_id: str) -> dict[str, str]:
     rows = (
         db.execute(
-            text(load_sql("project/project_duplicate_select.sql")),
+            text(load_sql("project.sql", "project_duplicate_select")),
             {"year_id": year_id},
         )
         .mappings()
         .all()
     )
     return {
-        _unique_key(r["customer"], r["case_name"], r["team"], r["sub_team"]): str(
-            r["sys_project_id"]
-        )
-        for r in rows
+        _unique_key(r["customer"], r["case_name"], r["team"], r["sub_team"]): str(r["sys_project_id"]) for r in rows
     }
 
 
@@ -485,7 +482,7 @@ def project_key_exists(
     target = _unique_key(customer, case_name, team, sub_team)
     for r in (
         db.execute(
-            text(load_sql("project/project_duplicate_select.sql")),
+            text(load_sql("project.sql", "project_duplicate_select")),
             {"year_id": year_id},
         )
         .mappings()
@@ -565,9 +562,7 @@ def import_projects(
                 result.duplicatedLines.append(row.line)
                 result.duplicatedReasons[row.line] = ["既存データを更新"]
             # 所属部門が特定できない場合は所属を変更しない（既存値を維持する）
-            to_update.append(
-                (row, existing_id, department_id if resolved else None)
-            )
+            to_update.append((row, existing_id, department_id if resolved else None))
             continue
 
         # 同じファイル内で既に追加した行（中止しない設定時）は追加しない

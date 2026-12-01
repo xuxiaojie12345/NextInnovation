@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from app.core.errors import BusinessException
-from app.sql.sql_Init import load_sql
+from app.db.sql_Init import load_sql
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -25,7 +25,7 @@ def fetch_jinan_work_rate(db: Session, year: str, week_start_date: str = "") -> 
     try:
         rows = (
             db.execute(
-                text(load_sql("stats/jinan_stats.sql", "count_sums")),
+                text(load_sql("jinan_stats.sql", "count_sums")),
                 {
                     "year_id": year_id,
                     "location": _TARGET_LOCATION,

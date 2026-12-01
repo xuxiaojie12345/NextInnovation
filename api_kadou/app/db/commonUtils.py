@@ -1,5 +1,5 @@
+from app.db.sql_Init import load_sql
 from app.schemas.commonUtils import PersonnelDto
-from app.sql.sql_Init import load_sql
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 

@@ -1,12 +1,11 @@
 from app.core.errors import BusinessException
+from app.db.sql_Init import load_sql
 from app.schemas.holiday import (
     HolidayImportRequest,
     HolidayImportResponse,
     HolidayRequest,
     HolidaysResponse,
 )
-from app.sql.sql_Init import load_sql
-from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
