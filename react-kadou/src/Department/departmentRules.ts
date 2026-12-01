@@ -8,7 +8,7 @@ import type {
   Personnel,
   Project,
   WorkStatusRow,
-} from '../WorkStatus/types';
+} from '../WorkStatus/WorkStatusMode';
 
 /** 部門IDの採番結果 */
 export interface DepartmentIdAllocation {

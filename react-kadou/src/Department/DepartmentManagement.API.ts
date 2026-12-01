@@ -1,4 +1,4 @@
-import type { Department } from '../WorkStatus/types';
+import type { Department } from '../WorkStatus/WorkStatusMode';
 import { httpRequest, SAVE_TIMEOUT_MS } from '../utils/http';
 
 /** 部門 API の共通リクエスト（設計案 4.4 のタイムアウト / エラー正規化を適用） */

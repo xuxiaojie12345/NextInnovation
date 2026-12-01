@@ -12,8 +12,8 @@
  *       パスワードは保存しない（loginApi は password を空で返す）。
  */
 import type { AuthUser } from '../types/user';
-import type { MenuKey } from '../Menu/Menu';
-import type { YearStore } from './yearStore';
+import type { MenuKey } from '../Menu/MenuMode';
+import type { YearStore } from '../WorkStatus/WorkStatusStore';
 
 const KEY_SESSION = 'kadou.session.v1';
 

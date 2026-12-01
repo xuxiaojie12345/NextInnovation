@@ -20,10 +20,10 @@ import {
   UserOutlined,
 } from '@ant-design/icons';
 import type { AuthUser, UserRole } from '../types/user';
-import type { Department } from '../WorkStatus/types';
+import type { Department } from '../WorkStatus/WorkStatusMode';
 import { ROLE_OPTIONS, roleLabelOf } from '../constants/options';
-import { departmentLabelOf, findDepartment } from '../data/departmentUtils';
-import { fetchDepartments } from '../api/departmentManagement';
+import { departmentLabelOf, findDepartment } from '../Department/departmentUtils';
+import { fetchDepartments } from '../Department/DepartmentManagement.API';
 import { messageInfo } from '../constants/messages';
 import { apiErrorMessage } from '../utils/errorMessage';
 import { notifySystemError } from '../utils/systemError';
@@ -33,8 +33,9 @@ import {
   deleteUser,
   fetchUsers,
   updateUser,
-} from '../api/userManagement';
+} from './UserManagement.API';
 import './UserManagementScreen.css';
+import type { UserManagementScreenProps } from './UserManagementMode';
 
 const { Title, Text } = Typography;
 
@@ -44,22 +45,6 @@ const ROLE_COLOR: Record<UserRole, string> = {
   'jigyo-bucho': 'geekblue',
   admin: 'red',
 };
-
-interface UserManagementScreenProps {
-  /** ログインユーザー一覧（App 側で保持） */
-  users: AuthUser[];
-  setUsers: React.Dispatch<React.SetStateAction<AuthUser[]>>;
-  /** ログイン中のユーザーID（自分自身の削除・降格を禁止するため） */
-  currentUserId: string | null;
-  /** 表示する年度（所属部門マスタをDBから取得するために使う） */
-  year: number;
-  /** 管理権限（管理者のみ true） */
-  allowManage: boolean;
-  /** 操作者（登録・更新者）のユーザーID */
-  operatorId?: string | null;
-  /** この画面が表示中かどうか（表示中になったときに一覧をDBから再取得する） */
-  active: boolean;
-}
 
 /**
  * ユーザー管理 画面（管理者のみ）

@@ -1,3 +1,8 @@
+import type React from 'react';
+import type { Holiday } from '../Holiday/HolidaySettingMode';
+import type { JinanWeeklyStat } from '../Statistics/StatisticsMode';
+import type { WeekCol } from '../utils/yearWeeks';
+
 /**
  * 要員の稼働（週別 プロジェクト割当）管理 で利用する型定義
  */
@@ -122,3 +127,138 @@ export interface Project {
  * 要員ID -> (週キー: 週の月曜日 'YYYY-MM-DD' -> プロジェクトID または null)
  */
 export type AssignmentMap = Record<string, Record<string, string | null>>;
+
+/** 無償支援（BUFFER）: 要員ID -> (週キー -> true) */
+export type UnpaidMap = Record<string, Record<string, boolean>>;
+
+/** 楽観ロック用の版: 要員ID -> (週キー -> version) */
+export type VersionMap = Record<string, Record<string, number>>;
+
+/** 要員稼動管理グリッドの保存済みデータ */
+export interface WorkStatusData {
+  rows: WorkStatusRows;
+  assignment: AssignmentMap;
+  unpaid: UnpaidMap;
+  versions?: VersionMap;
+}
+
+/** 1 年度分のデータセット */
+export interface YearStore {
+  year: number;
+  departments: Department[];
+  personnel: Personnel[];
+  projects: Project[];
+  holidays: Holiday[];
+  jinan: JinanWeeklyStat[];
+  workStatus: WorkStatusData;
+}
+
+/** 年度データの概要 */
+export interface YearSummary {
+  year: number;
+  hasData: boolean;
+  departmentCount: number;
+  personnelCount: number;
+  projectCount: number;
+  holidayCount: number;
+  weekCount: number;
+}
+
+/** 保存時に送る変更セル */
+export interface WorkStatusChangedCell {
+  employeeNo: string;
+  weekKey: string;
+  projectId?: string | null;
+  isUnpaid?: boolean;
+  version?: number | null;
+}
+
+/** 異動で変更した要員の現在所属 */
+export interface WorkStatusDepartmentUpdate {
+  employeeNo: string;
+  departmentId: string;
+}
+
+/** 要員稼動管理の保存ペイロード */
+export interface WorkStatusPayload {
+  rows: WorkStatusRows;
+  assignment: AssignmentMap;
+  unpaid: UnpaidMap;
+  deletedEmployeeNos?: string[];
+  deletedBaselines?: {
+    employeeNo: string;
+    rows: { departmentId: string; idouFlag: string; idoubi: string }[];
+  }[];
+  changedCells?: WorkStatusChangedCell[];
+  departmentUpdates?: WorkStatusDepartmentUpdate[];
+  renumbers?: { from: string; to: string }[];
+  leavePlans?: {
+    employeeNo: string;
+    departmentId: string;
+    leavePlan: string;
+  }[];
+}
+
+/** 年度のマスタ系データの保存パッチ */
+export type YearMasterPatch = Partial<
+  Pick<YearStore, 'departments' | 'personnel' | 'projects' | 'holidays'>
+>;
+
+/** 月ごとの週グループ（ヘッダー2段組み用） */
+export interface MonthGroup {
+  key: string;
+  label: string;
+  weeks: WeekCol[];
+}
+
+/** 表示行を要員マスタと結合したもの */
+export interface PersonRow extends WorkStatusRow {
+  name: string;
+  role: string;
+  leavePlan?: string;
+}
+
+/** テーブル行（要員） */
+export interface Row {
+  key: string;
+  no: number;
+  leavePlan?: string;
+  role: string;
+  employeeNo: string;
+  name: string;
+  departmentId: string;
+  departmentName: string;
+  activeFrom?: string;
+  activeTo?: string;
+  employeeNoLocked?: boolean;
+}
+
+/** WorkStatus の props */
+export interface WorkStatusProps {
+  year: number;
+  projects: Project[];
+  departments: Department[];
+  defaultDepartments?: string[];
+  employeeMaster: Map<string, Personnel>;
+  initialWorkStatus: WorkStatusData;
+  onSave: (payload: WorkStatusPayload) => void;
+  onDirtyChange: (dirty: boolean) => void;
+  registerSaveHandler: (fn: (() => void) | null) => void;
+}
+
+/** 社員番号入力欄の props */
+export interface EmployeeNoInputProps {
+  value: string;
+  onCommit: (next: string) => boolean | Promise<boolean>;
+}
+
+/** 週セルの props */
+export interface WeekCellProps {
+  personId: string;
+  weekKey: string;
+  value?: string;
+  isUnpaid: boolean;
+  options: { value: string; label: string }[];
+  onChangeProject: (personId: string, weekKey: string, projectId?: string) => void;
+  onOpenMenu: (personId: string, weekKey: string, e: React.MouseEvent) => void;
+}

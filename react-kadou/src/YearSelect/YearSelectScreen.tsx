@@ -1,27 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Empty, Spin, Tag, Typography } from 'antd';
 import { CalendarOutlined, CheckCircleFilled } from '@ant-design/icons';
-import { AVAILABLE_YEARS } from '../data/yearStore';
-import { fetchYearSelect } from '../api/yearSelect';
+import { AVAILABLE_YEARS } from '../WorkStatus/WorkStatusStore';
+import { fetchYearSelect } from './YearSelect.API';
 import { displayMessage } from '../utils/normalizeError';
 import { notifySystemError } from '../utils/systemError';
 import { messageInfo } from '../constants/messages';
-import type { YearSelectItem } from '../api/yearSelect';
+import type { YearSelectItem } from './YearSelect.API';
 import './YearSelectScreen.css';
+import type {
+  YearSelectItemView,
+  YearSelectScreenProps,
+} from './YearSelectMode';
 
 const { Title, Text } = Typography;
-
-/** 年度選択画面が表示する項目（バックエンド取得値 + 描画用の hasData） */
-type YearSelectItemView = YearSelectItem & { hasData: boolean };
-
-interface YearSelectScreenProps {
-  /** 現在選択中の年度 */
-  selectedYear: number;
-  /** 年度を選択したとき（App 側で未保存チェックを行う） */
-  onSelect: (year: number) => void;
-  /** この画面が表示中かどうか（表示中になったときにDBから再取得する） */
-  active: boolean;
-}
 
 /**
  * 年度選択 画面

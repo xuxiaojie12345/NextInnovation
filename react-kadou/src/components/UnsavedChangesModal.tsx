@@ -1,21 +1,9 @@
 import React from 'react';
 import { Button, Modal, Typography } from 'antd';
 import { ExclamationCircleFilled } from '@ant-design/icons';
+import type { UnsavedChangesModalProps } from './UnsavedChangesModalMode';
 
 const { Text } = Typography;
-
-interface UnsavedChangesModalProps {
-  /** 表示するか */
-  open: boolean;
-  /** 未保存の内容を保存して実行する */
-  onSave: () => void;
-  /** 未保存の内容を破棄して実行する */
-  onDiscard: () => void;
-  /** キャンセル（何もしない） */
-  onCancel: () => void;
-  /** 対象年度（本文に表示する） */
-  year: number;
-}
 
 /**
  * 未保存の変更がある状態で「年度切替」「ログアウト」を行おうとしたときの確認ダイアログ。

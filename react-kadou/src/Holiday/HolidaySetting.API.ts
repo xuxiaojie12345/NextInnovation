@@ -5,7 +5,7 @@ import {
   HolidayKind,
   HolidayRequest,
   HolidayResponse,
-} from "../Holiday/HolidaySettingMode";
+} from "./HolidaySettingMode";
 import { httpRequest } from "../utils/http";
 
 /**

@@ -43,7 +43,7 @@ import {
   HolidayUpdateApi,
   HolidayDeleteApi,
   HolidayImportApi,
-} from "../api/holiday";
+} from "./HolidaySetting.API";
 import {
   Holiday,
   HolidayKind,

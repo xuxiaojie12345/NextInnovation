@@ -8,7 +8,7 @@ import React, {
 import { message } from "antd";
 import { messageInfo } from "./constants/messages";
 import AppMenu from "./Menu/Menu";
-import type { MenuKey } from "./Menu/Menu";
+import type { MenuKey } from "./Menu/MenuMode";
 import Login from "./Login/Login";
 import HolidaySettingsScreen from "./Holiday/HolidaySettingsScreen";
 import DepartmentManagementScreen from "./Department/DepartmentManagementScreen";
@@ -26,24 +26,25 @@ import {
   notifySystemError,
 } from "./utils/systemError";
 import { apiErrorMessage } from "./utils/errorMessage";
-import { Department, Personnel, Project } from "./WorkStatus/types";
+import { Department, Personnel, Project } from "./WorkStatus/WorkStatusMode";
 import type { PersonnelImportRow } from "./Personnel/personnelImport";
 import type { AuthUser } from "./types/user";
 import {
   departmentNameOf,
   resolveDepartmentIdByName,
-} from "./data/departmentUtils";
-import { AVAILABLE_YEARS, YearStore, currentYear } from "./data/yearStore";
-import { WorkStatusPayload, kadouRepository } from "./data/kadouRepository";
+} from "./Department/departmentUtils";
+import { AVAILABLE_YEARS, YearStore, currentYear } from "./WorkStatus/WorkStatusStore";
+import { WorkStatusPayload, kadouRepository } from "./WorkStatus/WorkStatus.API";
 import {
   clearSession,
   loadSession,
   saveSession,
   toPersistedStore,
-} from "./data/sessionStore";
-import type { PersistedStore } from "./data/sessionStore";
+} from "./utils/sessionStore";
+import type { PersistedStore } from "./utils/sessionStore";
 import "./App.css";
 import { Holiday } from "./Holiday/HolidaySettingMode";
+import type { PendingAction } from "./AppMode";
 
 /** アプリが保持する年度（選択範囲 + 当年。当年が範囲外でも動くようにする） */
 const INITIAL_YEARS: number[] = AVAILABLE_YEARS.includes(currentYear())
@@ -62,9 +63,6 @@ const INITIAL_YEARS: number[] = AVAILABLE_YEARS.includes(currentYear())
 function defaultDepartmentsOf(user: AuthUser): string[] {
   return user.departmentId ? [user.departmentId] : [];
 }
-
-/** 年度切替 / ログアウト の保留アクション（未保存確認ダイアログ用） */
-type PendingAction = { type: "year"; year: number } | { type: "logout" } | null;
 
 /** ログインセッションを保持する localStorage キー（ブラウザ更新後もログイン状態を維持する） */
 const AUTH_STORAGE_KEY = "kadou.auth.user";

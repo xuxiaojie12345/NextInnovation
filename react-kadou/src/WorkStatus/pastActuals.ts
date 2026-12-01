@@ -9,9 +9,9 @@
  * 未保存の下書き（セルの編集中の値）では判定を変えない。
  */
 import dayjs, { Dayjs } from 'dayjs';
-import { weekKeyOf } from '../data/yearWeeks';
-import type { AssignmentMap, WorkStatusRow } from './types';
-import type { UnpaidMap } from '../data/yearStore';
+import { weekKeyOf } from '../utils/yearWeeks';
+import type { AssignmentMap, WorkStatusRow } from './WorkStatusMode';
+import type { UnpaidMap } from './WorkStatusStore';
 
 /** 保存済みデータ（過去実績の判定基準）。保存時に更新する */
 export interface SavedBaseline {

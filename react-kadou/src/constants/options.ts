@@ -6,7 +6,7 @@
  * ※派生値（YEAR_OPTIONS 等）や列名別名マップ（HEADER_ALIASES 等）は対象外。
  */
 import { HolidayImportRow, HolidayKind } from '../Holiday/HolidaySettingMode';
-import type { DepartmentKind, DepartmentLocation } from '../WorkStatus/types';
+import type { DepartmentKind, DepartmentLocation } from '../WorkStatus/WorkStatusMode';
 import type { UserRole } from '../types/user';
 import dayjs from 'dayjs';
 

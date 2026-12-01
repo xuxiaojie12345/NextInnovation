@@ -1,26 +1,19 @@
 import React from 'react';
 import { Button, Result } from 'antd';
 import { logger } from '../utils/logger';
-
-interface Props {
-  children: React.ReactNode;
-}
-
-interface State {
-  hasError: boolean;
-}
+import type { ErrorBoundaryProps, ErrorBoundaryState } from './ErrorBoundaryMode';
 
 /**
  * React 渲染错误边界：捕获子组件渲染/生命周期异常，
  * 上报后端日志并显示友好的错误页面。
  */
-export default class ErrorBoundary extends React.Component<Props, State> {
-  constructor(props: Props) {
+export default class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(): State {
+  static getDerivedStateFromError(): ErrorBoundaryState {
     return { hasError: true };
   }
 

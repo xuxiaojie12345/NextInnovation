@@ -11,84 +11,22 @@ import {
   Personnel,
   WorkStatusRow,
   WorkStatusRows,
-} from '../WorkStatus/types';
+  WorkStatusPayload,
+  YearMasterPatch,
+} from './WorkStatusMode';
 import { httpRequest } from '../utils/http';
 import {
   UnpaidMap,
   YearStore,
   createYearStore,
-} from './yearStore';
+} from './WorkStatusStore';
 
-/** 保存時に送る変更セル（1セル＝週次割当テーブル1レコード） */
-export interface WorkStatusChangedCell {
-  employeeNo: string;
-  /** 週キー（月曜 'YYYY-MM-DD'） */
-  weekKey: string;
-  /** 変更後のプロジェクトID（null = 未割当） */
-  projectId?: string | null;
-  /** 変更後の無償支援（BUFFER） */
-  isUnpaid?: boolean;
-  /** 更新前の version（null = バージョン確認なし。新規セルなど） */
-  version?: number | null;
-}
-
-/** 異動で変更した要員の現在所属（保存成功時に要員マスタへ反映する） */
-export interface WorkStatusDepartmentUpdate {
-  employeeNo: string;
-  departmentId: string;
-}
-
-/** 要員稼動管理の保存ペイロード（要員マスタは含めない） */
-export interface WorkStatusPayload {
-  /** 稼働表に表示する行（社員番号・所属・有効期間） */
-  rows: WorkStatusRows;
-  assignment: AssignmentMap;
-  unpaid: UnpaidMap;
-  /**
-   * 行削除で業務データを削除した社員番号。
-   * バックエンドは当該年度の割当・BUFFER を削除してから payload を反映する
-   * （要員マスタは削除しない）
-   */
-  deletedEmployeeNos?: string[];
-  /**
-   * 行削除した社員について、画面を開いた時点の要員マスタ行
-   * （年度 + 社員番号 + 所属 + 異動フラグ + 異動日）。
-   * 保存時に DB と突き合わせ、1 行でも欠けていれば削除失敗になる
-   */
-  deletedBaselines?: {
-    employeeNo: string;
-    rows: { departmentId: string; idouFlag: string; idoubi: string }[];
-  }[];
-  /** 画面で変更したセル（このセルだけを version + 1 で更新する） */
-  changedCells?: WorkStatusChangedCell[];
-  /**
-   * 異動で変更した要員の現在所属。
-   * 稼働表の保存と同一トランザクションで要員マスタへ反映する
-   * （未保存の異動では現在所属を変更しない）
-   */
-  departmentUpdates?: WorkStatusDepartmentUpdate[];
-  /**
-   * 社員番号変更（旧番号 → 新番号）。
-   * 旧番号の週次データは削除せず UNASSIGN に戻す（要員マスタは変更しない）。
-   * 新番号の週次データは deletedEmployeeNos で全件削除 → payload で再登録する。
-   */
-  renumbers?: { from: string; to: string }[];
-  /**
-   * 備考（退場予定）の変更。
-   * 稼働表の保存と同一トランザクションで要員マスタへ反映する。
-   * 備考は要員マスタの行ごとの値のため、異動がある場合は行（所属部門）を指定する
-   */
-  leavePlans?: {
-    employeeNo: string;
-    departmentId: string;
-    leavePlan: string;
-  }[];
-}
-
-/** 年度のマスタ系データ（部門・要員・項目・休日）の保存パッチ */
-export type YearMasterPatch = Partial<
-  Pick<YearStore, 'departments' | 'personnel' | 'projects' | 'holidays'>
->;
+export type {
+  WorkStatusChangedCell,
+  WorkStatusDepartmentUpdate,
+  WorkStatusPayload,
+  YearMasterPatch,
+} from './WorkStatusMode';
 
 export interface KadouRepository {
   /** 年度データの取得（将来: GET /api/kadou?year=） */

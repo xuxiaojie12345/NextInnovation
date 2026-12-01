@@ -15,6 +15,7 @@
  */
 
 import { httpRequest, SAVE_TIMEOUT_MS } from '../utils/http';
+import type { Personnel } from '../WorkStatus/WorkStatusMode';
 
 /** 部門別の統計値（API レスポンスの departments 要素） */
 export interface JinanWorkRateDepartmentStat {
@@ -96,4 +97,24 @@ export async function fetchJinanWorkRate(
       retry: true,
     },
   );
+}
+
+/** 統計表示用に最新の要員一覧を取得する */
+export async function fetchLatestPersonnel(year: number): Promise<Personnel[]> {
+  const list = await httpRequest<
+    {
+      employeeNo: string;
+      name?: string;
+      departmentId?: string | null;
+      role?: string;
+      leavePlan?: string | null;
+    }[]
+  >(`/api/kadou/personnel/${year}`, { retry: true });
+  return (list ?? []).map((p) => ({
+    employeeNo: p.employeeNo,
+    name: p.name ?? '',
+    departmentId: p.departmentId == null ? '' : String(p.departmentId),
+    role: p.role ?? '',
+    leavePlan: p.leavePlan ?? undefined,
+  }));
 }

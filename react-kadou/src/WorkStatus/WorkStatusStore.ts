@@ -6,51 +6,24 @@
  *
  *  - ストアは初期状態では空（データ無し＝空白表示）で、各画面が
  *    バックエンドAPIから年度を指定してデータを取得し、このストアに反映する
- *    （src/data/kadouRepository.ts を参照）
+ *    （WorkStatus.API.ts を参照）
  */
 import dayjs from 'dayjs';
-import {
+import type {
   AssignmentMap,
-  Department,
-  Personnel,
-  Project,
   WorkStatusRows,
-} from '../WorkStatus/types';
-import {
-  JinanWeeklyStat,
-  getJinanDepartments,
-  getJinanWeeklyStats,
-} from './mockJinanStats';
-import { buildYearWeeks } from './yearWeeks';
-import { Holiday } from '../Holiday/HolidaySettingMode';
+  YearStore,
+  YearSummary,
+} from './WorkStatusMode';
+import { buildYearWeeks } from '../utils/yearWeeks';
 
-/** 無償支援（BUFFER）: 要員ID -> (週キー -> true) */
-export type UnpaidMap = Record<string, Record<string, boolean>>;
-
-/** 楽観ロック用の版: 要員ID -> (週キー -> version) */
-export type VersionMap = Record<string, Record<string, number>>;
-
-/** 要員稼動管理グリッドの保存済みデータ */
-export interface WorkStatusData {
-  /** 稼働表に表示する要員（社員番号の並び） */
-  rows: WorkStatusRows;
-  assignment: AssignmentMap;
-  unpaid: UnpaidMap;
-  /** 週次割当の版（変更セルの楽観ロックに使う） */
-  versions?: VersionMap;
-}
-
-/** 1 年度分のデータセット（＝保存済みデータ。画面の編集はこれを書き換える） */
-export interface YearStore {
-  year: number;
-  departments: Department[];
-  personnel: Personnel[];
-  projects: Project[];
-  holidays: Holiday[];
-  /** 済南拠点の週次統計（済南全社 は含まない） */
-  jinan: JinanWeeklyStat[];
-  workStatus: WorkStatusData;
-}
+export type {
+  UnpaidMap,
+  VersionMap,
+  WorkStatusData,
+  YearStore,
+  YearSummary,
+} from './WorkStatusMode';
 
 /** 年度選択で扱う最小年度（定数） */
 export const MIN_YEAR = 2025;
@@ -77,32 +50,16 @@ export const createYearStore = (year: number): YearStore => {
   const rows: WorkStatusRows = [];
   const assignment: AssignmentMap = {};
 
-  // 済南統計は部門別（済南全社 は画面側で合算する）
-  const jinan = getJinanDepartments(year).flatMap((d) =>
-    getJinanWeeklyStats(d, year),
-  );
-
   return {
     year,
     departments: [],
     personnel: [],
     projects: [],
     holidays: [],
-    jinan,
+    jinan: [],
     workStatus: { rows, assignment, unpaid: {} },
   };
 };
-
-/** 年度データの概要（年度選択画面で表示する） */
-export interface YearSummary {
-  year: number;
-  hasData: boolean;
-  departmentCount: number;
-  personnelCount: number;
-  projectCount: number;
-  holidayCount: number;
-  weekCount: number;
-}
 
 /**
  * 年度データの概要（年度選択画面で表示する）。

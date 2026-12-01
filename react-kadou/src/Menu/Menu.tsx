@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Menu as AntMenu, Select, Tag } from 'antd';
-import type { MenuProps } from 'antd';
+import type { AppMenuItem, AppMenuProps, MenuKey } from './MenuMode';
 import {
   ApartmentOutlined,
   AppstoreOutlined,
@@ -13,39 +13,8 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 import type { AuthUser } from '../types/user';
-import { AVAILABLE_YEARS } from '../data/yearStore';
+import { AVAILABLE_YEARS } from '../WorkStatus/WorkStatusStore';
 import './Menu.css';
-
-/** メニュー項目のキー = 表示する画面 */
-export type MenuKey =
-  | 'year-select'
-  | 'work-status'
-  | 'personnel-info'
-  | 'department-manage'
-  | 'project-manage'
-  | 'jinan-work-rate'
-  | 'holiday-settings'
-  | 'user-manage';
-
-interface AppMenuProps {
-  /** 現在表示中の画面（選択状態の表示に使用） */
-  activeKey: MenuKey;
-  /** メニュー項目が選択されたときの処理（画面切り替え） */
-  onSelect: (key: MenuKey) => void;
-  /** ログイン中のユーザー */
-  user: AuthUser;
-  /** ログイン中のユーザーの担当部門名（未設定 = 全部門） */
-  departmentName?: string;
-  /** ログアウト */
-  onLogout: () => void;
-  /** 選択中の年度 */
-  year: number;
-  /** 年度を切り替える（未保存チェックは App 側で実施） */
-  onYearChange: (year: number) => void;
-}
-
-/** メニュー項目の型（key を必ず持つように明示する） */
-type AppMenuItem = NonNullable<MenuProps['items']>[number];
 
 /** メニュー項目（年度選択 / 要員稼動管理 / ... / ユーザー管理） */
 const MENU_ITEMS: AppMenuItem[] = [

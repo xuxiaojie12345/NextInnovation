@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import type { AuthUser } from '../types/user';
-import { loginApi } from '../api/login';
+import { loginApi } from './Login.API';
 import { isApiError } from '../utils/ApiError';
 import { apiErrorMessage } from '../utils/errorMessage';
 import { notifySystemError } from '../utils/systemError';
 import { messageInfo } from '../constants/messages';
 import { validatePassword, PASSWORD_MAX_LENGTH } from './passwordRules';
 import './Login.css';
+import type { LoginProps } from './LoginMode';
 
 const { Title, Text } = Typography;
 
@@ -18,11 +19,6 @@ const HALF_WIDTH_CHARS = /[^a-zA-Z0-9]/g;
 
 /** 通信不可を表す kind（認証失敗 vs 通信異常を区別する） */
 const NETWORK_KINDS = ['timeout', 'offline', 'network'] as const;
-
-interface LoginProps {
-  /** 認証成功時にログインユーザーを通知する */
-  onLogin: (user: AuthUser) => void;
-}
 
 /**
  * ログイン画面

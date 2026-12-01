@@ -15,12 +15,12 @@
  *   総人数 = その週の有効な部門行数 − 離職人数
  *   （離職者は稼働する人員ではないため、総人数からも差し引く）
  */
-import type { Project, WorkStatusRow } from '../WorkStatus/types';
-import type { WorkStatusData } from './yearStore';
-import { JINAN_ALL_LABEL } from './jinanStats';
-import type { JinanWeeklyStat } from './jinanStats';
-import { buildYearWeeks } from './yearWeeks';
-import type { WeekCol } from './yearWeeks';
+import type { Project, WorkStatusRow } from '../WorkStatus/WorkStatusMode';
+import type { WorkStatusData } from '../WorkStatus/WorkStatusStore';
+import { JINAN_ALL_LABEL } from './StatisticsMode';
+import type { JinanWeeklyStat } from './StatisticsMode';
+import { buildYearWeeks } from '../utils/yearWeeks';
+import type { WeekCol } from '../utils/yearWeeks';
 
 /** 離職を表すプロジェクトの 顧客 */
 const LEAVE_CUSTOMER = '内';

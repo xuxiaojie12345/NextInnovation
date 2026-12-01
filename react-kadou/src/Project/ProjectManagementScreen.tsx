@@ -24,9 +24,9 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
-import { Department, Project } from '../WorkStatus/types';
-import { findDepartment } from '../data/departmentUtils';
-import { fetchDepartments } from '../api/departmentManagement';
+import { Department, Project } from '../WorkStatus/WorkStatusMode';
+import { findDepartment } from '../Department/departmentUtils';
+import { fetchDepartments } from '../Department/DepartmentManagement.API';
 import {
   PROJECT_IMPORT_ACCEPT,
   PROJECT_IMPORT_FORMAT_HINT,
@@ -43,11 +43,15 @@ import {
   fetchProjects,
   importProjectRows,
   updateProject,
-} from './projectApi';
+} from './Project.API';
 import { notifySystemError } from '../utils/systemError';
 import { apiErrorMessage } from '../utils/errorMessage';
 import { messageInfo as t } from '../constants/messages';
 import './ProjectManagementScreen.css';
+import type {
+  ProjectFormValues,
+  ProjectManagementScreenProps,
+} from './ProjectManagementMode';
 
 const { Title, Text } = Typography;
 
@@ -120,28 +124,6 @@ export const buildProjectAbbr = (
 
 /** 1ページの表示件数 */
 const PAGE_SIZE = 15;
-
-/** 登録・修正フォームの入力値（略称 は自動生成するため保持しない） */
-interface ProjectFormValues {
-  /** 顧客 */
-  customer: string;
-  /** 案件 */
-  caseName: string;
-  /** チーム */
-  team: string;
-  /** Subチーム */
-  subTeam: string;
-  /** 所属部門ID */
-  departmentId: string;
-  /** 項目ID */
-  projectCode: string;
-  /** Project名称 */
-  name: string;
-  /** 有効稼働（true = 有効） */
-  validFlg: boolean;
-  /** 教育かどうか（true = 教育） */
-  educationFlg: boolean;
-}
 
 /** フォームの初期値（新規登録モード） */
 const EMPTY_FORM: ProjectFormValues = {
@@ -388,27 +370,6 @@ const getIsoWeek = (date: Dayjs): number => {
   const dayOfYear = thursday.diff(thursday.startOf('year'), 'day') + 1;
   return Math.floor((dayOfYear - 1) / 7) + 1;
 };
-
-interface ProjectManagementScreenProps {
-  /** 表示する年度 */
-  year: number;
-  /**
-   * プロジェクト一覧（App 側で年度ごとに保持）
-   * ※DB（jn_project_master）と同期する。画面での追加・更新・削除を反映する。
-   */
-  projects: Project[];
-  setProjects: React.Dispatch<React.SetStateAction<Project[]>>;
-  /** 部門マスタ（「所属部門」「部門」の選択肢） */
-  departments: Department[];
-  /** 操作者（登録・更新者）。リクエストヘッダー X-User-Id に付与する */
-  operatorId?: string | null;
-  /**
-   * この画面が表示中か。
-   * 全画面は常時マウントされているため、部門管理で部門を追加して戻ってきても
-   * 再取得が走らない。「表示中」になったタイミングで部門マスタを取り直す。
-   */
-  active?: boolean;
-}
 
 /**
  * プロジェクト管理 画面（メニュー「プロジェクト管理」で切り替わる画面）

@@ -21,10 +21,10 @@ import {
   SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { Department, Personnel } from '../WorkStatus/types';
-import { departmentLabelOf } from '../data/departmentUtils';
+import { Department, Personnel } from '../WorkStatus/WorkStatusMode';
+import { departmentLabelOf } from '../Department/departmentUtils';
 import { normalizeLocation } from '../constants/options';
-import { fetchDepartments } from '../api/departmentManagement';
+import { fetchDepartments } from '../Department/DepartmentManagement.API';
 import {
   PERSONNEL_IMPORT_ACCEPT,
   PERSONNEL_IMPORT_FORMAT_HINT,
@@ -42,10 +42,11 @@ import {
   fetchPersonnelInfo,
   importPersonnelRows,
   savePersonnel,
-} from './personnelApi';
+} from './Personnel.API';
 import { notifySystemError } from '../utils/systemError';
 import { apiErrorMessage } from '../utils/errorMessage';
 import { messageInfo as t } from '../constants/messages';
+import type { PersonnelInfoScreenProps } from './PersonnelMode';
 
 const { Title, Text } = Typography;
 
@@ -63,49 +64,6 @@ const toApiRows = (rows: PersonnelImportRow[]) =>
     //       （空行などをスキップした Excel の行番号ではない）
     line: r.line,
   }));
-
-interface PersonnelInfoScreenProps {
-  /** 表示する年度 */
-  year: number;
-  /** 要員一覧（社員番号で 役割・名前・所属 を引く。マスタを兼ねる） */
-  personnel: Personnel[];
-  /** 操作者（登録・更新者）。リクエストヘッダー X-User-Id に付与する */
-  operatorId?: string | null;
-  /**
-   * 登録実行（App 側で要員一覧へ追加／更新する）
-   * ※追加しても画面遷移はしない
-   */
-  onSubmit: (values: {
-    employeeNo: string;
-    name: string;
-    departmentId: string;
-    role: string;
-  }) => void;
-  /**
-   * 社員情報（Excel / CSV）の一括読み込みを実行する
-   * 社員番号で突合し、既存は上書き（更新。所属は変更しない）・新規は追加する
-   */
-  onImport: (rows: PersonnelImportRow[]) => void;
-  /**
-   * 要員マスタの削除
-   * 当年度の稼働表行・割当・BUFFER も削除する（他年度は変更しない）
-   */
-  onDelete: (employeeNo: string) => void;
-  /**
-   * 当年度に稼働データ（行・割当・BUFFER）があるか。
-   *
-   * NOTE: 削除確認ダイアログは「当年度の稼働表行・割当・BUFFER も削除される」
-   *       という文言のみの確認に変更したため、この画面では現在未使用
-   *       （App 側のインターフェース維持のため残す）。
-   */
-  hasWorkData?: (employeeNo: string) => boolean;
-  /**
-   * この画面が表示中か。
-   * 全画面は常時マウントされているため、部門管理で部門を追加して戻ってきても
-   * 再取得が走らない。「表示中」になったタイミングで部門マスタを取り直す。
-   */
-  active?: boolean;
-}
 
 /**
  * 要員情報 画面（メニュー「要員情報」で切り替わる画面）

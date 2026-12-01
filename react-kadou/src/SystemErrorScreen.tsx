@@ -2,12 +2,9 @@ import React from 'react';
 import { Result, Typography } from 'antd';
 import { SystemErrorDetail } from './utils/systemError';
 import './SystemErrorScreen.css';
+import type { SystemErrorScreenProps } from './SystemErrorScreenMode';
 
 const { Text } = Typography;
-
-interface SystemErrorScreenProps {
-  detail?: SystemErrorDetail;
-}
 
 const SystemErrorScreen: React.FC<SystemErrorScreenProps> = ({ detail }) => {
   // HTTP ステータスコードを最優先で表示する（向きの HTTP 500 / 502 / 404 など）。

@@ -40,20 +40,26 @@ import {
 import {
   AssignmentMap,
   Department,
+  EmployeeNoInputProps,
+  MonthGroup,
+  PersonRow,
   Personnel,
   Project,
+  Row,
+  WeekCellProps,
+  WorkStatusProps,
   WorkStatusRow,
-} from './types';
-import { departmentLabelOf, departmentNameOf } from '../data/departmentUtils';
+} from './WorkStatusMode';
+import { departmentLabelOf, departmentNameOf } from '../Department/departmentUtils';
 import {
   WEEK_COL_WIDTH,
   FIXED_LEFT_WIDTH,
   WeekCol,
   buildYearWeeks,
   mondayOf,
-} from '../data/yearWeeks';
-import type { UnpaidMap, VersionMap, WorkStatusData } from '../data/yearStore';
-import type { WorkStatusPayload } from '../data/kadouRepository';
+} from '../utils/yearWeeks';
+import type { UnpaidMap, VersionMap, WorkStatusData } from './WorkStatusStore';
+import type { WorkStatusPayload } from './WorkStatus.API';
 import {
   currentWeekKey,
   hasPastActualsForEmployee,
@@ -65,7 +71,7 @@ import type { SavedBaseline } from './pastActuals';
 import {
   PersonnelNotFoundError,
   fetchPersonnelInfo,
-} from '../Personnel/personnelApi';
+} from '../Personnel/Personnel.API';
 import { notifySystemError } from '../utils/systemError';
 
 const { Title, Text } = Typography;
@@ -106,46 +112,6 @@ const periodsOverlap = (
   return aFrom <= bTo && bFrom <= aTo;
 };
 
-/** 月ごとの週グループ（ヘッダー2段組み用） */
-interface MonthGroup {
-  key: string;
-  label: string;
-  weeks: WeekCol[];
-}
-
-/** 表示行を要員マスタと結合したもの */
-interface PersonRow extends WorkStatusRow {
-  name: string;
-  role: string;
-  leavePlan?: string;
-}
-
-/** テーブル行（要員） */
-interface Row {
-  /** 行キー（画面だけの識別子。保存しない） */
-  key: string;
-  /** 番号（1〜） */
-  no: number;
-  /** 退場予定（自由入力） */
-  leavePlan?: string;
-  /** 役割コード（例: T11E03） */
-  role: string;
-  /** 社員番号 */
-  employeeNo: string;
-  /** 名前 */
-  name: string;
-  /** 所属部門ID（部門マスタの departmentId） */
-  departmentId: string;
-  /** 所属部門の表示名 */
-  departmentName: string;
-  /** 有効開始週（月曜） */
-  activeFrom?: string;
-  /** 有効終了週（月曜） */
-  activeTo?: string;
-  /** 異動で分割された行のマーカー（社員番号は 2 行まとめて変更する） */
-  employeeNoLocked?: boolean;
-}
-
 /** 週キー（月曜 'YYYY-MM-DD'）の配列を 開始週〜終了週 で生成する */
 const buildWeekKeys = (fromMonday: Dayjs, toMonday: Dayjs): string[] => {
   const keys: string[] = [];
@@ -159,43 +125,12 @@ const buildWeekKeys = (fromMonday: Dayjs, toMonday: Dayjs): string[] => {
   return keys;
 };
 
-/** WorkStatus の props（年度データは App 側で管理する） */
-interface WorkStatusProps {
-  /** 表示する年度 */
-  year: number;
-  /** プロジェクト一覧（メニューの「プロジェクト管理」で増える） */
-  projects: Project[];
-  /** 部門マスタ（所属列のフィルタの選択肢） */
-  departments: Department[];
-  /**
-   * 初期表示で選択しておく部署（空 = 全部署）。
-   * ログインユーザーの所属部門が初期選択される。
-   * 部署の選択肢は常に全部門（「全表示」で全部門を閲覧できる＝データ集約）。
-   */
-  defaultDepartments?: string[];
-  /** 社員マスタ（社員番号 → 要員）。氏名・役割・所属の参照に使う（マスタ編集は要員情報画面のみ） */
-  employeeMaster: Map<string, Personnel>;
-  /** 保存済みの稼働表（表示行 rows・割当・BUFFER） */
-  initialWorkStatus: WorkStatusData;
-  /** 保存（下書きを確定して親へ渡す） */
-  onSave: (payload: WorkStatusPayload) => void;
-  /** 未保存の変更があるかの通知 */
-  onDirtyChange: (dirty: boolean) => void;
-  /** 「保存」処理を親へ登録する（未保存確認ダイアログから呼ばれる） */
-  registerSaveHandler: (fn: (() => void) | null) => void;
-}
-
 /**
  * 「社員番号」セルの入力欄
  * 入力確定（フォーカスアウト / Enter）時に重複チェックを行い、
  * 処理中止（戻り値 false）の場合は表示を元の値に戻す。
  */
-const EmployeeNoInput: React.FC<{
-  /** 現在確定している社員番号 */
-  value: string;
-  /** 入力確定。true = 採用 / false = 処理中止（表示を元の値に戻す） */
-  onCommit: (next: string) => boolean | Promise<boolean>;
-}> = ({ value, onCommit }) => {
+const EmployeeNoInput: React.FC<EmployeeNoInputProps> = ({ value, onCommit }) => {
   // 入力中の文字列（この入力欄のみ再描画される）
   const [text, setText] = useState(value);
   // 最後に確定した値（Enter→Blur の二重確定を防止し、中止時の戻し先にする）
@@ -246,20 +181,6 @@ const EmployeeNoInput: React.FC<{
  * 週セル（プロジェクトの選択）
  * 全年（53週×要員）のセルがあるため、memo 化して「値が変わったセル」だけ再描画する
  */
-interface WeekCellProps {
-  personId: string;
-  weekKey: string;
-  /** 選択中のプロジェクトID */
-  value?: string;
-  /** 無償支援（契約外・非計費）のセルか */
-  isUnpaid: boolean;
-  /** 選択肢（略称） */
-  options: { value: string; label: string }[];
-  onChangeProject: (personId: string, weekKey: string, projectId?: string) => void;
-  /** セルの右クリックメニューを開く */
-  onOpenMenu: (personId: string, weekKey: string, e: React.MouseEvent) => void;
-}
-
 const WeekCell = React.memo(
   ({
     personId,

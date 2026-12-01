@@ -5,7 +5,7 @@
  * 部門名は一意制約を持たないため、同名部門が存在する場合は
  * 表示ラベルに部門IDを付けて区別する。
  */
-import type { Department } from '../WorkStatus/types';
+import type { Department } from '../WorkStatus/WorkStatusMode';
 
 /** 部門IDから部門を取得する（見つからない場合は undefined） */
 export const findDepartment = (

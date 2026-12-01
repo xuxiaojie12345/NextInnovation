@@ -16,22 +16,29 @@ import {
 import {
   JINAN_ALL_LABEL,
   JINAN_TARGET_RATE,
-} from '../data/jinanStats';
-import type { JinanDept, JinanWeeklyStat } from '../data/jinanStats';
+} from './StatisticsMode';
+import type {
+  JinanDept,
+  JinanWeeklyStat,
+  JinanWorkRateScreenProps,
+  MetricDef,
+  MetricRow,
+  MonthGroup,
+  WeekCol,
+} from './StatisticsMode';
 import type {
   Department,
   Personnel,
   Project,
   WorkStatusRow,
-} from '../WorkStatus/types';
-import type { WorkStatusData } from '../data/yearStore';
-import { httpRequest } from '../utils/http';
-import { getWorkStatusJinanWeeklyStats } from '../data/jinanStatsFromWorkStatus';
-import { getJinanTargetDepartmentIds } from '../data/departmentRules';
-import { departmentLabelOf, departmentNameOf } from '../data/departmentUtils';
-import { weekKeyOf } from '../data/yearWeeks';
-import { fetchJinanWorkRate } from './jinanWorkRateApi';
-import type { JinanWorkRateTotal } from './jinanWorkRateApi';
+} from '../WorkStatus/WorkStatusMode';
+import type { WorkStatusData } from '../WorkStatus/WorkStatusStore';
+import { getWorkStatusJinanWeeklyStats } from './jinanStatsFromWorkStatus';
+import { getJinanTargetDepartmentIds } from '../Department/departmentRules';
+import { departmentLabelOf, departmentNameOf } from '../Department/departmentUtils';
+import { weekKeyOf } from '../utils/yearWeeks';
+import { fetchJinanWorkRate, fetchLatestPersonnel } from './Statistics.API';
+import type { JinanWorkRateTotal } from './Statistics.API';
 import { apiErrorMessage } from '../utils/errorMessage';
 import { notifySystemError } from '../utils/systemError';
 import { messageInfo } from '../constants/messages';
@@ -60,34 +67,6 @@ const rateCell = (v: number) => (
 
 /** 指標値のセル表示（数値 + 単位） */
 const cellText = (row: MetricRow, v: number) => `${v} ${row.unit}`;
-
-/**
- * 最新の要員一覧を取得する（GET /api/kadou/personnel/{year}）。
- *
- * NOTE: 要員管理画面で追加・削除した要員を統計へ即時反映するために使う。
- *       App の store.workStatus.rows は「ログイン / 年度切替 / 保存」の
- *       タイミングでしか読み直されないため、要員管理で増減しても稼働表の行
- *       （＝統計の総人数の母数）が古いままになり、統計が更新されない。
- *       ここで要員マスタを取り直し、稼働表の行へ合成して母数を最新化する。
- */
-const fetchLatestPersonnel = async (year: number): Promise<Personnel[]> => {
-  const list = await httpRequest<
-    {
-      employeeNo: string;
-      name?: string;
-      departmentId?: string | null;
-      role?: string;
-      leavePlan?: string | null;
-    }[]
-  >(`/api/kadou/personnel/${year}`, { retry: true });
-  return (list ?? []).map((p) => ({
-    employeeNo: p.employeeNo,
-    name: p.name ?? '',
-    departmentId: p.departmentId == null ? '' : String(p.departmentId),
-    role: p.role ?? '',
-    leavePlan: p.leavePlan ?? undefined,
-  }));
-};
 
 /**
  * 稼働表の行に「新規追加された要員」を反映した行一覧を作る。
@@ -122,15 +101,6 @@ const mergePersonnelIntoRows = (
 
   return added.length === 0 ? rows : [...rows, ...added];
 };
-
-/** 指標の定義（週次テーブル・折れ線グラフで共用） */
-interface MetricDef {
-  key: string;
-  label: string;
-  unit: '名' | '%';
-  isRate?: boolean;
-  value: (s: JinanWeeklyStat) => number;
-}
 
 /** 表示する指標（天津出張人数は削除） */
 const METRICS: MetricDef[] = [
@@ -209,63 +179,6 @@ const chartColorOf = (department: string, index: number): string =>
   department === JINAN_ALL_LABEL
     ? '#595959'
     : CHART_COLORS[index % CHART_COLORS.length];
-
-/** 1 週（月曜〜日曜）の列情報 */
-interface WeekCol {
-  /** 週キー（月曜日 'YYYY-MM-DD'） */
-  key: string;
-  monday: dayjs.Dayjs;
-  sunday: dayjs.Dayjs;
-}
-
-/** 月ごとの週グループ（ヘッダー 2 段組み用） */
-interface MonthGroup {
-  key: string;
-  label: string;
-  weeks: WeekCol[];
-}
-
-/** テーブル 1 行分（指標 × 部門 × 週の横向き表示） */
-interface MetricRow {
-  /** 行キー（指標キー|部門） */
-  key: string;
-  /** 指標名 */
-  metric: string;
-  /** 部門（済南全社 を含む） */
-  department: string;
-  /** 部門ID（済南全社 は特別値） */
-  departmentId: string;
-  /** 済南全社（3 部門の合計行）か */
-  isTotal: boolean;
-  /** 同じ指標の先頭行（第一開発部）か（指標列のセル結合に使う） */
-  isFirstOfMetric: boolean;
-  /** 単位（名 / %） */
-  unit: '名' | '%';
-  /** 週キー → 値 */
-  values: Record<string, number>;
-  /** 稼動率（目標値で色分けする）か */
-  isRate?: boolean;
-}
-
-interface JinanWorkRateScreenProps {
-  /** 表示する年度 */
-  year: number;
-  /** 部門マスタ（拠点が済南の部門だけを集計対象にする） */
-  departments: Department[];
-  /** 保存済みの稼働表（行の所属・有効期間・割当・BUFFER） */
-  workStatus: WorkStatusData;
-  /**
-   * プロジェクト一覧
-   * （「内・退職」の判定と、有効flg・教育flg による集計に使う）
-   */
-  projects: Project[];
-  /**
-   * この画面が表示中か。
-   * 他の画面（要員稼動管理など）で保存された内容を反映するため、
-   * 表示されたタイミングで統計を再取得する。
-   */
-  active?: boolean;
-}
 
 /**
  * 済南拠点 稼働率統計 画面（メニュー「済南稼働率統計」で切り替わる画面）

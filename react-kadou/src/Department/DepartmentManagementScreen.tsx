@@ -23,13 +23,13 @@ import {
   Department,
   DepartmentKind,
   DepartmentLocation,
-} from '../WorkStatus/types';
+} from '../WorkStatus/WorkStatusMode';
 import {
   DEPT_KIND_OPTIONS as KIND_OPTIONS,
   LOCATION_OPTIONS,
   kindLabelOf,
 } from '../constants/options';
-import { departmentLabelOf } from '../data/departmentUtils';
+import { departmentLabelOf } from './departmentUtils';
 import { messageInfo } from '../constants/messages';
 import { apiErrorMessage } from '../utils/errorMessage';
 import {
@@ -37,22 +37,11 @@ import {
   deleteDepartment,
   fetchDepartments,
   updateDepartment,
-} from '../api/departmentManagement';
+} from './DepartmentManagement.API';
 import { notifySystemError } from '../utils/systemError';
+import type { DepartmentManagementScreenProps } from './DepartmentManagementMode';
 
 const { Title, Text } = Typography;
-
-interface DepartmentManagementScreenProps {
-  /** 表示する年度 */
-  year: number;
-  /** 部門マスタ（App 側で年度ごとに保持。協力会社も含む） */
-  departments: Department[];
-  setDepartments: React.Dispatch<React.SetStateAction<Department[]>>;
-  /** 操作者（登録・更新者）のユーザーID */
-  operatorId?: string | null;
-  /** この画面が表示中かどうか（表示中になったときに一覧をDBから再取得する） */
-  active: boolean;
-}
 
 /**
  * 部門管理 画面（メニュー「部門管理」で切り替わる画面）
