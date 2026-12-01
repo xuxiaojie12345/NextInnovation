@@ -66,6 +66,7 @@ export const normalizeLocation = (
     case 'TIANJIN':
       return 'TJ';
     default:
+      // 想定外の値（例: 'TJ12'）は「拠点なし」として扱う（勝手に補正しない）
       return undefined;
   }
 };

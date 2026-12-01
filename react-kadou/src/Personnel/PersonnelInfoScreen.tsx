@@ -8,13 +8,9 @@ import {
   Modal,
   Select,
   Space,
-  Table,
-  Tag,
-  Tooltip,
   Typography,
   Upload,
 } from 'antd';
-import type { TableColumnsType } from 'antd';
 import {
   CheckOutlined,
   DeleteOutlined,
@@ -235,12 +231,13 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
    *   N 列 → 部門マスタの「拠点（location）」
    *   両方が一致した部門だけを候補とする（完全一致・全半角/大文字小文字は正規化）。
    *
-   * NOTE: N 列は「済南」「天津」のような日本語表記、部門マスタの location は
-   *       「JN」「TJ」の英字コードで保持されているため、normalizeLocation() で
-   *       同じコードへ揃えてから比較する（済南 → JN / 天津 → TJ）。
+   * NOTE: N 列は「天津」「済南」のような中国語/日本語表記、部門マスタの location は
+   *       「TJ」「JN」の英字コードで保持されているため、normalizeLocation() で
+   *       同じコードへ揃えてから比較する（天津 → TJ / 済南・济南 → JN）。
    *
-   * 一致した場合は所属（部門名称）と部門ID を確定して「ロック」する。
-   * 一致しない場合は department を空にして、プレビュー上で手動選択させる。
+   * 一致した場合は所属（部門名称）と部門ID を確定する。
+   * 一致しない場合は department を空にし、取り込み不可の「問題」として表示する
+   * （所属の手動変更は行わない）。
    */
   const resolveImportDepartment = useCallback(
     (row: PersonnelImportRow): PersonnelImportRow => {
@@ -250,6 +247,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 拠点は表記ゆれ（済南/JN・天津/TJ）を吸収してから比較する
       const loc = normalizeLocation(row.workLocation);
 
+      // E 列（部門別名）× N 列（拠点）の両方が一致する部門だけを候補にする。
+      // NOTE: 部門マスタの location が「TI」「TJ12」など想定外の値の場合は
+      //       一致しない（normalizeLocation で undefined になる）ため、
+      //       その行は「所属を特定できない」問題として取り込みを止める。
       const hit = loc
         ? departments.filter(
             (d) =>
@@ -258,7 +259,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
           )
         : [];
 
-      // 一致が 1 件に絞れたときだけ確定する（同名・同拠点が複数ある場合は選ばせる）
+      // 一致が 1 件に絞れたときだけ確定する（同名・同拠点が複数ある場合は確定しない）
       if (hit.length === 1) {
         return {
           ...row,
@@ -278,35 +279,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   );
 
   /**
-   * 一括取り込み：プレビュー行の所属を手動で選び直す。
-   *
-   * NOTE: 行を特定するときは社員番号ではなく「行番号（1 始まり）」を使う。
-   *       ファイル内に同じ社員番号の行が複数ある場合、社員番号で更新すると
-   *       意図しない別行まで書き換えてしまうため。
-   */
-  const handleImportDepartmentChange = useCallback(
-    (lineNo: number, departmentId: string) => {
-      const dept = departments.find((d) => d.departmentId === departmentId);
-      setImportRows((prev) =>
-        prev
-          ? prev.map((r, i) =>
-              (r.line ?? i + 1) === lineNo
-                ? {
-                    ...r,
-                    departmentId,
-                    department: dept?.name ?? '',
-                    // 手動選択はプルダウンのまま維持する（自動確定とは区別）
-                    departmentAutoMatched: false,
-                  }
-                : r,
-            )
-          : prev,
-      );
-    },
-    [departments],
-  );
-
-  /**
    * 一括取り込みで「既存データと重複（＝上書き）」となる社員番号。
    *
    * NOTE: 画面の personnel（App のストア）はモックで DB と一致しないため、
@@ -316,13 +288,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     () => new Set(importCheck?.duplicatedEmployeeNos ?? []),
     [importCheck],
   );
-
-  /**
-   * 上書き（既存データと重複）行の「DB 上の所属部門名」。
-   * 上書き時は所属を更新しないため、プレビューはこの値をグレー表示する。
-   */
-  const importDuplicatedDepartments =
-    importCheck?.duplicatedDepartments ?? {};
 
   /** 入力中の社員番号が、検索済みかつ DB に存在する要員か（更新／削除ボタンの表示に使用） */
   const isVerified = verifiedNo !== '' && verifiedNo === employeeNo.trim();
@@ -816,60 +781,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       message.error(t('W_KADOU_010'));
       return;
     }
-    // 取り込み前チェックを一括で行い、不備は「1 回のダイアログ」にまとめて表示する
-    // （1 件ずつ順番に止めると、直しては再実行を繰り返すことになるため）。
-    //   1) ファイル解析時の警告（必須項目の空欄など）
-    //   2) 事前検証（dryRun）でバックエンドが返した不備（桁数オーバー・重複など）
-    //   3) 桁数・半角チェック（画面上の入力欄と同じ制限）
-    //   4) 所属が未確定の行（E 列×N 列が部門マスタに一致しない）
-    const problems: string[] = [
-      ...importWarnings,
-      ...validatePersonnelImportRows(importRows),
-    ];
-
-    // 新規追加行は所属が必須。既存データの上書き行は所属を更新しないので不要
-    const unresolved = importRows.filter(
-      (r, index) =>
-        !r.departmentId &&
-        !importDuplicatedNos.has(r.employeeNo) &&
-        !importFileDuplicates.lines.has(r.line ?? index + 1),
-    );
-    unresolved.forEach((r) => {
-      problems.push(
-        `${r.line ? `${r.line}行目：` : ''}社員番号「${r.employeeNo}」の所属を特定できません（E 列×N 列が部門マスタと一致しません）`,
-      );
-    });
-
-    if (problems.length > 0) {
-      // 解析時の警告とバックエンドの不備が同じ内容のことがあるため重複を除く
-      const uniq = Array.from(new Set(problems));
-      Modal.warning({
-        title: `取り込めない内容があります（${uniq.length} 件）`,
-        width: 620,
-        okText: '閉じる',
-        content: (
-          <Space direction='vertical' style={{ width: '100%' }}>
-            <Text>
-              以下の内容を直してから、もう一度取り込んでください。
-              中止した場合は 1 件も反映されません。
-            </Text>
-            <ul
-              style={{
-                margin: 0,
-                paddingLeft: 18,
-                maxHeight: 300,
-                overflow: 'auto',
-              }}
-            >
-              {uniq.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </Space>
-        ),
-      });
-      return;
-    }
+    // 不備が 1 件でもあれば取り込まない（プレビュー画面で「取り込む」を無効化済み）
+    if (importProblems.length > 0) return;
     const hasDuplicates = (importCheck?.duplicated ?? 0) > 0;
     setSubmittingImport(true);
     try {
@@ -882,12 +795,38 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 画面側（App の要員一覧）にも反映する
       onImport(importRows);
 
-      message.success(
-        t('I_KADOU_013', [result.added, result.updated]) +
-          (result.skipped > 0
-            ? t('I_KADOU_038', [result.skipped])
-            : ''),
-      );
+      // 取り込み結果（新規・更新の件数）を明示する
+      Modal.success({
+        title: '一括読み込みが完了しました',
+        okText: '閉じる',
+        content: (
+          <Space size='large' wrap>
+            <Text>
+              新規{' '}
+              <Text strong style={{ color: '#389e0d' }}>
+                {result.added}
+              </Text>{' '}
+              件
+            </Text>
+            <Text>
+              更新{' '}
+              <Text strong style={{ color: '#d48806' }}>
+                {result.updated}
+              </Text>{' '}
+              件
+            </Text>
+            {result.skipped > 0 && (
+              <Text>
+                スキップ{' '}
+                <Text strong style={{ color: '#cf1322' }}>
+                  {result.skipped}
+                </Text>{' '}
+                件
+              </Text>
+            )}
+          </Space>
+        ),
+      });
 
       const warnings = [...importWarnings, ...result.warnings];
       if (result.skipped > 0 && warnings.length === 0) {
@@ -971,141 +910,63 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const importAborted =
     importCheck?.aborted === true || importFileDuplicates.lines.size > 0;
 
-  /** 一括読み込み：プレビュー表に出す追加／上書き件数（事前検証の結果を使う） */
-  const importCounts = useMemo(
-    () => ({
-      added: importCheck?.added ?? 0,
-      updated: importCheck?.updated ?? 0,
-      duplicated: importCheck?.duplicated ?? 0,
-    }),
-    [importCheck],
-  );
+  /**
+   * 一括読み込み：新規／更新の予定件数。
+   *
+   * NOTE: 件数はファイルの全行から数える（不備のある行も含む）。
+   *       dryRun の added / updated は「取り込める行」だけを数えるため、
+   *       不備があると 0 件になってしまう。既存データと一致する社員番号
+   *       （duplicatedEmployeeNos）を更新、それ以外を新規として数える。
+   */
+  const importCounts = useMemo(() => {
+    const rows = importRows ?? [];
+    const updated = rows.filter((r) =>
+      importDuplicatedNos.has(r.employeeNo),
+    ).length;
+    return { added: Math.max(0, rows.length - updated), updated };
+  }, [importRows, importDuplicatedNos]);
 
   /**
-   * 一括読み込み：所属が未確定の行（E 列×N 列で部門マスタに一致しなかった）。
-   * プレビュー上で手動選択すれば解消する。
+   * 一括読み込み：取り込めない内容（1 件でもあれば取り込み不可）。
+   *
+   *   1) ファイル解析時の警告（必須項目の空欄など）
+   *   2) 桁数・半角チェック（画面上の入力欄と同じ制限）
+   *   3) 所属が未確定の行（E 列×N 列が部門マスタに一致しない）
+   *   4) ファイル内の社員番号重複（どちらを正とするか決められない）
    *
    * NOTE: 既存データと重複する行（＝上書き）は所属を更新しないため、
-   *       未確定でも取り込みを止めない。
+   *       所属未確定でも取り込みは止めない。
    */
-  const unresolvedRows = useMemo(
-    () =>
-      (importRows ?? []).filter(
-        (r, index) =>
-          !r.departmentId &&
-          !importDuplicatedNos.has(r.employeeNo) &&
-          !importFileDuplicates.lines.has(r.line ?? index + 1),
-      ),
-    [importRows, importDuplicatedNos, importFileDuplicates],
-  );
+  const importProblems = useMemo(() => {
+    if (!importRows) return [] as string[];
+    const problems: string[] = [
+      ...importWarnings,
+      ...validatePersonnelImportRows(importRows),
+    ];
 
-  /**
-   * NOTE: 「取り込む」ボタンは disabled にしない。押下時に解析警告・桁数・
-   *       所属未確定などの不備を 1 つのダイアログにまとめて表示するため
-   *       （disabled にするとユーザーが理由を確認できない）。
-   */
+    // 新規追加行は所属が必須。既存データの上書き行は所属を更新しないので不要
+    importRows.forEach((r, index) => {
+      if (r.departmentId) return;
+      if (importDuplicatedNos.has(r.employeeNo)) return;
+      if (importFileDuplicates.lines.has(r.line ?? index + 1)) return;
+      problems.push(
+        `${r.line ? `${r.line}行目：` : ''}社員番号「${r.employeeNo}」の所属を特定できません（所属部門「${
+          r.departmentAlias ?? ''
+        }」× 所属地「${r.workLocation ?? ''}」が部門マスタと一致しません）`,
+      );
+    });
 
-  /** 一括読み込み：プレビュー表の列 */
-  const importColumns: TableColumnsType<PersonnelImportRow> = [
-    {
-      // 行番号（＝エラーメッセージの「n行目」と一致する）
-      title: '行',
-      key: 'line',
-      width: 56,
-      align: 'right',
-      render: (_, row, index) => row.line ?? index + 1,
-    },
-    {
-      title: '区分',
-      key: 'kind',
-      width: 72,
-      /**
-       * 区分の表示：
-       *   ファイル内重複 … 同じ社員番号がファイル内に複数ある（ファイル全体を中止）
-       *   上書き         … 既存データと重複（名前・役割を上書き）
-       *   追加           … 新規追加
-       */
-      render: (_, row, index) => {
-        // NOTE: 行番号は「プレビュー表での行番号」（row.line）を使う。
-        //       indexOf(row) は参照変化に弱いため使わない。
-        const lineNo = row.line ?? index + 1;
-        if (importFileDuplicates.lines.has(lineNo)) {
-          return <Tag color='magenta'>ファイル内重複</Tag>;
-        }
-        return importDuplicatedNos.has(row.employeeNo) ? (
-          <Tag color='gold'>上書き</Tag>
-        ) : (
-          <Tag color='green'>追加</Tag>
-        );
-      },
-    },
-    { title: '社員番号', dataIndex: 'employeeNo', key: 'employeeNo', width: 110 },
-    { title: '名前', dataIndex: 'name', key: 'name', width: 140 },
-    { title: '役割', dataIndex: 'role', key: 'role', width: 100 },
-    {
-      title: '所属',
-      dataIndex: 'department',
-      key: 'department',
-      width: 180,
-      /**
-       * 所属の表示：
-       *   1) 既存データと重複（＝上書き）行 → 所属は更新しないのでグレー表示
-       *      （表示値は DB に登録済みの所属部門名。「DB」バッジで由来を示す）
-       *   2) 新規追加で E 列×N 列の自動照合が成功した行 → 黒字のテキスト表示
-       *   3) 上記以外（照合できなかった行）→ プルダウンで選択させる。
-       *      手動で選んでもプルダウンのまま残す（誤選択を修正できるようにする）。
-       */
-      render: (_: string, row, index) => {
-        // NOTE: 行番号は「プレビュー表での行番号」（row.line）を使う
-        const lineNo = row.line ?? index + 1;
-        // ファイル内重複の行は取り込まないため選択させない
-        if (importFileDuplicates.lines.has(lineNo)) {
-          return <Text>{row.department || '－'}</Text>;
-        }
-        const isUpdate = importDuplicatedNos.has(row.employeeNo);
-        if (isUpdate) {
-          const existing = importDuplicatedDepartments[row.employeeNo] ?? '';
-          return (
-            <Space size={4}>
-              <Text type='secondary' style={{ color: '#bfbfbf' }}>
-                {existing || '－'}
-              </Text>
-              <Tooltip title='DB に登録済みの所属です（ファイルの値では更新されません）'>
-                <Tag
-                  color='default'
-                  style={{ marginInlineEnd: 0, fontSize: 11, lineHeight: '16px' }}
-                >
-                  既存
-                </Tag>
-              </Tooltip>
-            </Space>
-          );
-        }
-        // 自動照合で確定した行だけテキスト表示
-        if (row.departmentAutoMatched) {
-          return row.department || '－';
-        }
-        return (
-          <Select
-            size='small'
-            showSearch
-            optionFilterProp='label'
-            placeholder='所属を選択'
-            status={row.departmentId ? undefined : 'error'}
-            style={{ width: '100%' }}
-            value={row.departmentId || undefined}
-            options={departments.map((d) => ({
-              value: d.departmentId,
-              label: d.name,
-            }))}
-            onChange={(v: string) =>
-              handleImportDepartmentChange(lineNo, v)
-            }
-          />
-        );
-      },
-    },
-  ];
+    // NOTE: 「入力内容に不備が N 件あります」のような全体のまとめ文言は出さない。
+    //       不備の内容は行ごとのメッセージ（バックエンド／画面の警告）で表示する。
+
+    // 解析時の警告とバックエンドの不備が同じ内容のことがあるため重複を除く
+    return Array.from(new Set(problems));
+  }, [
+    importRows,
+    importWarnings,
+    importDuplicatedNos,
+    importFileDuplicates,
+  ]);
 
   return (
     <div className='screen-page'>
@@ -1261,120 +1122,85 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         </Space>
       </Card>
 
-      {/* 一括読み込み：プレビュー（内容を確認してから取り込む） */}
+      {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
       <Modal
         open={importRows !== null}
         title='社員情報の一括読み込み'
-        okText={
-          importAborted
-            ? '閉じる'
-            : importCounts.duplicated > 0
-              ? '重複を上書きして取り込む'
-              : '取り込む'
-        }
+        okText='取り込む'
         cancelText='中止'
         confirmLoading={submittingImport}
-        okButtonProps={{ disabled: importAborted }}
+        okButtonProps={{
+          // 中止（ファイル内重複など）の場合は 1 件も取り込めないため押せないようにする
+          disabled: importProblems.length > 0 || importAborted,
+        }}
         onOk={() => void handleImportConfirm()}
         onCancel={handleImportCancel}
-        width={760}
+        width={560}
       >
         {importRows && (
           <Space direction='vertical' style={{ width: '100%' }} size='middle'>
-            <Alert
-              type={
-                importAborted
-                  ? 'error'
-                  : importCounts.duplicated > 0
-                    ? 'warning'
-                    : 'info'
-              }
-              showIcon
-              message={
-                importAborted
-                  ? 'このファイルは取り込めません（ファイル内に社員番号の重複があります）'
-                  : importCounts.duplicated > 0
-                    ? `重複が ${importCounts.duplicated} 件あります`
-                    : '取り込み内容の確認'
-              }
-              description={
-                importAborted
-                  ? importFileDuplicates.groups.length > 0
-                    ? `${importFileName}（${importSource}）：同じ社員番号がファイル内に複数あります。${importFileDuplicates.groups
-                        .map(
-                          (g, i) =>
-                            `グループ${i + 1}：${g
-                              .map((n) => `${n}行目`)
-                              .join('・')}`,
-                        )
-                        .join(' / ')}。重複行を削除してから、もう一度取り込んでください（このファイルは 1 件も登録していません）。`
-                    : importCheck?.abortReason
-                      ? `${importFileName}（${importSource}）：${importCheck.abortReason}`
-                      : `${importFileName}（${importSource}）：一括取り込みを中止しました。ファイルを修正してから、もう一度取り込んでください。`
-                  : importCounts.duplicated > 0
-                    ? `${importFileName}（${importSource}）を読み込みました。重複した社員番号は 名前・役割 を上書きし（所属は変更できません）、新規の社員番号は所属を含めて追加します。中止した場合は 1 件も反映されません。`
-                    : `${importFileName}（${importSource}）を読み込みました。新規 ${importCounts.added} 件を追加します。`
-              }
-            />
+            <Text type='secondary'>
+              {importFileName}（{importSource}）
+            </Text>
             <Space size='large' wrap>
               <Text>
-                対象 <Text strong>{importRows.length}</Text> 件
+                総件数 <Text strong>{importRows.length}</Text> 件
               </Text>
               <Text>
-                追加{' '}
+                新規予定{' '}
                 <Text strong style={{ color: '#389e0d' }}>
                   {importCounts.added}
                 </Text>{' '}
                 件
               </Text>
               <Text>
-                上書き{' '}
+                更新予定{' '}
                 <Text strong style={{ color: '#d48806' }}>
                   {importCounts.updated}
                 </Text>{' '}
                 件
               </Text>
-              {importCounts.duplicated > 0 && (
-                <Text>
-                  重複{' '}
-                  <Text strong style={{ color: '#cf1322' }}>
-                    {importCounts.duplicated}
-                  </Text>{' '}
-                  件
-                </Text>
-              )}
             </Space>
-            {unresolvedRows.length > 0 && (
+
+            {importProblems.length > 0 ? (
+              // NOTE: 「不備が N 件あります」のようなまとめ文言は出さず、
+              //       行ごとのエラー内容だけを表示する。
               <Alert
                 type='error'
                 showIcon
-                message={`所属を特定できない行が ${unresolvedRows.length} 件あります`}
-                description={`E 列（所属部門）× N 列（労働関係所属地）が部門マスタ（部門別名・拠点）に一致しませんでした。プレビュー表の「所属」で選択してください。未選択のままでは取り込めません。`}
+                description={
+                  <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {importProblems.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                    </ul>
+                    <Text
+                      type='danger'
+                      style={{
+                        display: 'block',
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: '1px solid #f0f0f0',
+                        fontSize: 12,
+                      }}
+                    >
+                      ファイルを修正してから、もう一度取り込んでください（このままでは取り込めません）。
+                    </Text>
+                  </div>
+                }
               />
-            )}
-            {/* NOTE: 取り込めない行（解析時の必須不正・桁数超過など）は
-                プレビュー上には出さず、「取り込む」押下時のダイアログで
-                まとめて表示する（handleImportConfirm を参照）。 */}
-            <Table<PersonnelImportRow>
-              // NOTE: ファイル内重複があると employeeNo が重複するため、
-              //       行番号を含めたキーにして React の key 重複を避ける
-              rowKey={(row, index) => `${row.employeeNo}-${index}`}
-              size='small'
-              columns={importColumns}
-              dataSource={importRows}
-              rowClassName={(_, index) =>
-                importFileDuplicates.lines.has(
-                  importRows?.[index]?.line ?? index + 1,
-                )
-                  ? 'personnel-import-row-dup'
-                  : ''
-              }
-              pagination={{ pageSize: 5, size: 'small', showSizeChanger: false }}
-            />
-            {importCounts.duplicated > 0 && (
-              <Text type='secondary' style={{ fontSize: 12 }}>
-                グレー表示の所属は更新されません（上書き時は 名前・役割 のみ更新）。
-              </Text>
+            ) : (
+              <Alert
+                type='info'
+                showIcon
+                message='取り込み可能です'
+                description={
+                  importCounts.updated > 0
+                    ? `社員番号が既に登録されている行（${importCounts.updated} 件）は 名前・役割 を更新し（所属は変更しません）、残りの ${importCounts.added} 件は新規追加します。中止した場合は 1 件も反映されません。`
+                    : `「取り込む」を押すと ${importCounts.added} 件を DB に反映します。中止した場合は 1 件も反映されません。`
+                }
+              />
             )}
           </Space>
         )}

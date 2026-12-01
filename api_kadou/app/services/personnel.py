@@ -359,6 +359,9 @@ def import_personnel(
         result.abortReason = f"ファイル内に社員番号の重複が {len(duplicates)} 件あります。取り込みを中止しました。"
         result.warnings.extend(duplicates)
         result.skipped = len(payload.rows)
+        # 中止でも画面の「新規予定／更新予定」件数を正しく数えられるよう、
+        # 既存データと一致する社員番号を返しておく。
+        _fill_duplicated_info(db, year_id, payload, result)
         return result
 
     # --- 2.5) 所属が未確定の行（E列×N列が部門マスタに一致しない）---
@@ -420,6 +423,9 @@ def import_personnel(
         )
         result.warnings.extend(unknown_departments)
         result.skipped = len(payload.rows)
+        # 中止でも画面の「新規予定／更新予定」件数を正しく数えられるよう、
+        # 既存データと一致する社員番号を返しておく。
+        _fill_duplicated_info(db, year_id, payload, result)
         return result
 
     # 所属が未確定でも既存データと重複する行は「上書き（所属は変更しない）」対象にする

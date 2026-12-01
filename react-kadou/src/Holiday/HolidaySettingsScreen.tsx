@@ -6,11 +6,13 @@ import React, {
   useEffect,
 } from "react";
 import {
+  Alert,
   Button,
   Card,
   DatePicker,
   Input,
   message,
+  Modal,
   Select,
   Space,
   Table,
@@ -46,6 +48,7 @@ import {
 } from "./HolidaySetting.API";
 import {
   Holiday,
+  HolidayImportRow,
   HolidayKind,
   HolidaySettingsScreenProps,
 } from "./HolidaySettingMode";
@@ -97,6 +100,14 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
 
   // 一括読み込み：ファイル解析中フラグ
   const [importing, setImporting] = useState(false);
+  // 一括読み込み：解析結果（null = ダイアログ非表示）
+  const [importRows, setImportRows] = useState<HolidayImportRow[] | null>(null);
+  // 一括読み込み：ファイル名 / 読み取り元 / 取り込めない内容
+  const [importFileName, setImportFileName] = useState("");
+  const [importSource, setImportSource] = useState("");
+  const [importProblems, setImportProblems] = useState<string[]>([]);
+  // 一括読み込みをバックエンドへ送信中フラグ
+  const [submittingImport, setSubmittingImport] = useState(false);
 
   const isEditing = editingId !== null;
 
@@ -219,20 +230,13 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   };
 
   /**
-   * 一括読み込み：休日情報ファイル（Excel / CSV）を解析し、
-   * 同一日付は上書き・新規日付は追加する（確認なし）。
+   * 一括読み込み：休日情報ファイル（Excel / CSV）を解析してプレビューを表示する。
+   * 同一日付は更新・新規日付は追加する（確認ダイアログで件数を確認してから取り込む）。
    */
   const handleImportFile = async (file: File) => {
     setImporting(true);
     try {
       const result = await parseHolidayFile(file, year);
-
-      if (result.error.length > 0) {
-        message.error(
-          messageInfo("E_KADOU_054", [file.name, result.error.join("\n")]),
-        );
-        return;
-      }
 
       if (result.rows.length === 0) {
         const detail =
@@ -245,31 +249,11 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
         return;
       }
 
-      // 既存日付は上書き、新規日付は追加する
-      // 返回更新条数和新增条数
-
-      const requestDatas: string[] = result.rows.map((Item) => Item.date);
-      HolidayImportApi(year, currentUserId, requestDatas)
-        .then((data) => {
-          setHolidays(data);
-          message.success(messageInfo("E_KADOU_057"));
-        })
-        .catch((error) => {
-          if (!notifySystemError(error)) {
-            message.error(apiErrorMessage(error));
-          }
-        });
-
-      if (result.warnings.length > 0) {
-        const detail = result.warnings.length > 1 ? " ほか" : "";
-        message.warning(
-          messageInfo("E_KADOU_058", [
-            result.warnings.length,
-            result.warnings[0],
-            detail,
-          ]),
-        );
-      }
+      setImportFileName(file.name);
+      setImportSource(result.source);
+      // 解析時の警告・不備は「取り込めない内容」として表示し、取込を禁止する
+      setImportProblems([...result.warnings, ...result.error]);
+      setImportRows(result.rows);
     } catch (e) {
       if (!notifySystemError(e)) {
         message.error(
@@ -280,6 +264,68 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
       }
     } finally {
       setImporting(false);
+    }
+  };
+
+  /** 一括読み込み：プレビューを閉じる */
+  const handleImportCancel = () => {
+    setImportRows(null);
+    setImportProblems([]);
+    setImportFileName("");
+    setImportSource("");
+  };
+
+  /** 一括読み込み：新規追加・更新の予定件数 */
+  const importCounts = useMemo(() => {
+    const total = importRows?.length ?? 0;
+    const registered = new Set(holidays.map((h) => h.date));
+    const updated = (importRows ?? []).filter((r) =>
+      registered.has(r.date),
+    ).length;
+    return { total, updated, willAdd: total - updated };
+  }, [importRows, holidays]);
+
+  /** 一括読み込み：プレビュー内容をバックエンドへ送信する */
+  const handleImportConfirm = async () => {
+    if (!importRows || importProblems.length > 0) return;
+    setSubmittingImport(true);
+    try {
+      const result = await HolidayImportApi(
+        year,
+        currentUserId,
+        importRows.map((r) => r.date),
+      );
+      setHolidays(result.holidays);
+
+      Modal.success({
+        title: "一括読み込みが完了しました",
+        okText: "閉じる",
+        content: (
+          <Space size="large" wrap>
+            <Text>
+              新規{" "}
+              <Text strong style={{ color: "#389e0d" }}>
+                {result.added}
+              </Text>{" "}
+              件
+            </Text>
+            <Text>
+              更新{" "}
+              <Text strong style={{ color: "#d48806" }}>
+                {result.updated}
+              </Text>{" "}
+              件
+            </Text>
+          </Space>
+        ),
+      });
+      handleImportCancel();
+    } catch (e) {
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e));
+      }
+    } finally {
+      setSubmittingImport(false);
     }
   };
 
@@ -462,6 +508,86 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           pagination={{ pageSize: 8, size: "small", showSizeChanger: false }}
         />
       </Card>
+
+      {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
+      <Modal
+        open={importRows !== null}
+        title="休日情報の一括読み込み"
+        okText="取り込む"
+        cancelText="中止"
+        confirmLoading={submittingImport}
+        okButtonProps={{ disabled: importProblems.length > 0 }}
+        onOk={() => void handleImportConfirm()}
+        onCancel={handleImportCancel}
+        width={560}
+      >
+        {importRows && (
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <Text type="secondary">
+              {importFileName}（{importSource}）
+            </Text>
+            <Space size="large" wrap>
+              <Text>
+                総件数 <Text strong>{importCounts.total}</Text> 件
+              </Text>
+              <Text>
+                新規予定{" "}
+                <Text strong style={{ color: "#389e0d" }}>
+                  {importCounts.willAdd}
+                </Text>{" "}
+                件
+              </Text>
+              <Text>
+                更新予定{" "}
+                <Text strong style={{ color: "#d48806" }}>
+                  {importCounts.updated}
+                </Text>{" "}
+                件
+              </Text>
+            </Space>
+
+            {importProblems.length > 0 ? (
+              <Alert
+                type="error"
+                showIcon
+                message={`取り込めない内容が ${importProblems.length} 件あります`}
+                description={
+                  <div style={{ maxHeight: 300, overflow: "auto" }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {importProblems.map((p, index) => (
+                        <li key={`${index}-${p}`}>{p}</li>
+                      ))}
+                    </ul>
+                    <Text
+                      type="danger"
+                      style={{
+                        display: "block",
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: "1px solid #f0f0f0",
+                        fontSize: 12,
+                      }}
+                    >
+                      ファイルを修正してから、もう一度取り込んでください（このままでは取り込めません）。
+                    </Text>
+                  </div>
+                }
+              />
+            ) : (
+              <Alert
+                type="info"
+                showIcon
+                message="取り込み可能です"
+                description={
+                  importCounts.updated > 0
+                    ? `既に登録されている日付（${importCounts.updated} 件）は更新し、残りの ${importCounts.willAdd} 件は新規追加します。中止した場合は 1 件も反映されません。`
+                    : `「取り込む」を押すと ${importCounts.willAdd} 件を DB に反映します。中止した場合は 1 件も反映されません。`
+                }
+              />
+            )}
+          </Space>
+        )}
+      </Modal>
     </div>
   );
 };

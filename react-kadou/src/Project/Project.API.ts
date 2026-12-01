@@ -93,6 +93,10 @@ export interface ProjectImportWarning {
 /** 一括取り込みの結果 */
 export interface ProjectImportApiResult {
   added: number;
+  /** 既存データと一致したため更新した件数 */
+  updated?: number;
+  /** 更新した行のファイル上での行番号 */
+  updatedLines?: number[];
   skipped: number;
   /** 既存データと重複した件数（顧客/案件/チーム/Subチーム が一致） */
   duplicated?: number;
@@ -100,7 +104,7 @@ export interface ProjectImportApiResult {
   duplicatedLines?: number[];
   /** 重複した行ごとの理由（行番号 → ['既存データと重複']） */
   duplicatedReasons?: Record<number, string[]>;
-  /** 既存データと重複した行番号（取り込まない。画面ではグレー表示） */
+  /** 既存データと重複した行番号（＝更新対象。画面では「更新」と表示） */
   fullDuplicateLines?: number[];
   /** 旧仕様（部分重複）との互換用。現在は常に空 */
   partialDuplicateLines?: number[];
@@ -225,8 +229,6 @@ export async function importProjectRows(
   options: {
     dryRun?: boolean;
     opUser?: string | null;
-    /** ユーザーが「取り込まない」を選んだ行番号（部分重複行のみ有効） */
-    skipLines?: number[];
   } = {},
 ): Promise<ProjectImportApiResult> {
   try {
@@ -238,7 +240,6 @@ export async function importProjectRows(
         body: {
           rows,
           dryRun: options.dryRun ?? false,
-          skipLines: options.skipLines ?? [],
         },
       },
     );

@@ -1,6 +1,7 @@
 import dayjs from "dayjs";
 import {
   Holiday,
+  HolidayImportApiResult,
   HolidayImportRequest,
   HolidayKind,
   HolidayRequest,
@@ -138,37 +139,40 @@ export async function HolidayDeleteApi(
 /**
  * 休日情報を一括追加する
  * @param year
- * @returns
+ * @returns 新規追加件数・更新件数・取り込み後の一覧
  */
 export async function HolidayImportApi(
   year: number,
   currentUserId: string | null,
   addData: string[],
-): Promise<Holiday[]> {
+): Promise<HolidayImportApiResult> {
   const requestDatas: HolidayImportRequest = {
     data: addData.map((d) => dayjs(d).format("YYYYMMDD")),
   };
 
-  const res = await httpRequest<HolidayResponse[]>(
-    `/api/kadouholidays/export/${year}`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-User-Id": currentUserId || "",
-      },
-      body: requestDatas,
+  const res = await httpRequest<{
+    added: number;
+    updated: number;
+    holidays: HolidayResponse[];
+  }>(`/api/kadouholidays/export/${year}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-User-Id": currentUserId || "",
     },
-  );
+    body: requestDatas,
+  });
 
-  const resData: Holiday[] = res.map((item) => ({
-    id: item.id.toString(),
-    date: ymd8ToLine(item.data),
-    name: item.name,
-    kind: getKindTxt(item.kind) as HolidayKind,
-  }));
-
-  return resData;
+  return {
+    added: res.added,
+    updated: res.updated,
+    holidays: res.holidays.map((item) => ({
+      id: item.id.toString(),
+      date: ymd8ToLine(item.data),
+      name: item.name,
+      kind: getKindTxt(item.kind) as HolidayKind,
+    })),
+  };
 }
 
 function getKindTxt(kind: String): string {

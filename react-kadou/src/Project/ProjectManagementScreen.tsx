@@ -64,9 +64,6 @@ const LABELS = {
   importFormatErrorTitle: '取り込めない行があります',
   importFormatErrorLead:
     '以下の内容を直してから取り込んでください。中止した場合は 1 件も反映されません。',
-  /** 一括読み込み：ファイル内に完全一致行が複数あり中止したときの表示 */
-  importAbortedMessage:
-    'このファイルは取り込めません（ファイル内に完全に同じ行が複数あります）',
   /** 一括読み込み：エラーが複数あった場合の「ほか」 */
   more: ' ほか',
 } as const;
@@ -428,17 +425,18 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const [loadingDepartments, setLoadingDepartments] = useState(true);
 
   /**
-   * 一括読み込み：重複行（一意キーが既存データと一致）の行番号。
+   * 一括読み込み：既存データと一致（＝更新）する行番号。
+   * 一意キー（顧客・案件・チーム・Subチーム）が既存データと一致した行は、
+   * 新規追加ではなく「更新」として扱う（要員情報の一括読み込みと同じ）。
    * API（dryRun）の結果を優先し、無ければ画面側で判定する。
-   * この行は取り込まない（画面ではグレー表示）。
    *
-   * NOTE: ファイル内重複で中止になった場合は、既存データとの重複を表示しない。
+   * NOTE: ファイル内重複で中止になった場合は、既存データとの一致を表示しない。
    *        （ファイル自体の問題を先に直す必要があり、混ざると原因が分からないため）
    */
-  const importFullDupLines = useMemo<Set<number>>(() => {
+  const importUpdateLines = useMemo<Set<number>>(() => {
     if (!importRows) return new Set();
     if (importCheck?.aborted) return new Set();
-    const fromApi = importCheck?.fullDuplicateLines;
+    const fromApi = importCheck?.updatedLines ?? importCheck?.fullDuplicateLines;
     if (fromApi && fromApi.length > 0) return new Set(fromApi);
     const detected = detectDuplicateReasons(importRows, projects);
     const lines = new Set<number>();
@@ -467,34 +465,17 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     return detectFileDuplicates(importRows);
   }, [importRows, importCheck]);
 
-  /** 一括読み込み：旧仕様（部分重複）は廃止したため、常に空 */
-  const importPartialDupLines = useMemo<Set<number>>(
-    () => new Set<number>(),
-    [],
-  );
-  // NOTE: 旧仕様の名残（将来削除予定）。未使用警告を避けるため参照だけ残す。
-  void importPartialDupLines;
-
-  /** 一括読み込み：実際に取り込む行数（重複ではない行） */
+  /** 一括読み込み：新規追加・更新の予定件数 */
   const importCounts = useMemo(() => {
     const total = importRows?.length ?? 0;
-    const full = importFullDupLines.size;
-    const partial = 0;
-    const skipByUser = 0;
+    const updated = importUpdateLines.size;
     return {
-      total,
-      /** 既存データと重複（スキップ） */
-      full,
-      /** 部分重複（旧仕様。常に 0） */
-      partial,
-      /** ユーザーが取り込まない選択をした件数（旧仕様。常に 0） */
-      skipByUser,
-      /** 実際に登録される件数 */
-      willAdd: Math.max(0, total - full),
-      /** 新規追加（重複なし）件数 */
-      added: Math.max(0, total - full),
+      /** 既存データと一致（更新）する件数 */
+      updated,
+      /** 新規追加される件数 */
+      willAdd: Math.max(0, total - updated),
     };
-  }, [importRows, importFullDupLines]);
+  }, [importRows, importUpdateLines]);
 
   /**
    * 一括読み込み：ファイル全体を中止したか。
@@ -504,30 +485,59 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const importAborted = importCheck?.aborted === true;
 
   /**
-   * 一括読み込み：1 件も追加されない状態か。
-   * 中止（aborted）または ユーザーが全行のチェックを外した場合。
-   * この場合「取り込む」を押しても何も登録されないため、画面で明示する。
+   * 一括読み込み：取り込めない内容（1 件でもあれば取り込み不可）。
+   *
+   *   1) ファイル解析時の警告（必須項目の空欄・桁数など。dryRun の結果を含む）
+   *   2) 所属部門が未確定の行（ファイルの値が部門マスタと一致しない）
+   *   3) ファイル内の重複（どちらを正とするか決められない）
+   *   4) ファイル全体を中止した理由
+   *
+   * NOTE: 既存データと一致する行（＝更新する行）は、所属部門を変更しないため
+   *       所属未確定でも取り込みを止めない（要員情報の一括読み込みと同じ）。
    */
-  const importNothingToAdd = !importAborted && importCounts.willAdd === 0;
+  const importProblems = useMemo(() => {
+    if (!importRows) return [] as string[];
+    const problems: string[] = [...importWarnings];
 
-  /**
-   * 一括読み込み：所属部門が確定していない行
-   * （ファイルの値が部門マスタに一致せず、プレビューでも未選択）。
-   * NOTE: 重複行（取り込まない行）は対象外。
-   */
-  const unresolvedDeptRows = useMemo(
-    () =>
-      (importRows ?? []).filter((row, index) => {
-        // NOTE: 行番号は「プレビュー表での行番号」（row.line）を使う
-        const lineNo = row.line ?? index + 1;
-        return (
-          !row.departmentId &&
-          !importFullDupLines.has(lineNo) &&
-          !importFileDuplicates.lines.has(lineNo)
-        );
-      }),
-    [importRows, importFullDupLines, importFileDuplicates],
-  );
+    importRows.forEach((row, index) => {
+      // NOTE: 行番号は「プレビューでの行番号」（row.line）を使う
+      const lineNo = row.line ?? index + 1;
+      if (row.departmentId) return;
+      if (importUpdateLines.has(lineNo)) return;
+      if (importFileDuplicates.lines.has(lineNo)) return;
+      problems.push(
+        `${row.line ? `${row.line}行目：` : ''}顧客「${row.customer}」案件「${
+          row.caseName
+        }」の所属部門を特定できません（ファイルの値が部門マスタの部門名称と一致しません）`,
+      );
+    });
+
+    if (importFileDuplicates.groups.length > 0) {
+      problems.push(
+        `ファイル内で同じプロジェクト（顧客・案件・チーム・Subチーム）が重複しています：${importFileDuplicates.groups
+          .map(
+            (g, i) =>
+              `グループ${i + 1}（${g.map((n) => `${n}行目`).join('・')}）`,
+          )
+          .join(' / ')}`,
+      );
+    } else if (importAborted) {
+      problems.push(
+        importCheck?.abortReason ??
+          'このファイルは取り込めません（ファイル内に同じプロジェクトの重複があります）',
+      );
+    }
+
+    // 解析時の警告とバックエンドの不備が同じ内容のことがあるため重複を除く
+    return Array.from(new Set(problems));
+  }, [
+    importRows,
+    importWarnings,
+    importUpdateLines,
+    importFileDuplicates,
+    importAborted,
+    importCheck,
+  ]);
 
   // 年度が変わったとき・この画面が表示されたときに部門マスタを取り直す。
   // ※全画面は常時マウントされているため、部門管理で部門を追加して戻ってきても
@@ -580,8 +590,9 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
 
   /**
    * 一括読み込みの「所属部門」列を部門マスタと照合して部門IDを確定する。
-   * 部門名称（department_name）または部門別名（department_alisa）と一致した
-   * 1 件だけを確定し、一致しない場合は未確定（プルダウン選択）にする。
+   * 照合は「部門名称（department_name）」だけで行う（部門別名は照合に使わない）。
+   * 一致しない場合は departmentId を空にし、取り込み不可の「問題」として
+   * 表示する（所属の手動変更は行わない）。
    * 照合時は全角/半角スペースを除去し、大文字小文字を無視する。
    * バックエンド（app/services/project.py の _dept_match_key）と同一規則。
    */
@@ -612,12 +623,10 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         }
       }
 
-      const hit = deptMaster.filter(
-        (d) =>
-          normalize(d.name) === key || normalize(d.alisa) === key,
-      );
+      // 照合は「部門名称」だけで行う（部門別名は照合に使わない）
+      const hit = deptMaster.filter((d) => normalize(d.name) === key);
 
-      // 一致が 1 件に絞れたときだけ確定する（同名が複数ある場合は選ばせる）
+      // 一致が 1 件に絞れたときだけ確定する（同名が複数ある場合は特定できない）
       if (hit.length === 1) {
         return {
           ...row,
@@ -632,29 +641,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         departmentId: undefined,
         departmentAutoMatched: false,
       };
-    },
-    [deptMaster],
-  );
-
-  /** 一括読み込み：プレビュー行の所属部門を手動で選び直す（一致しなかった行のみ） */
-  const handleImportDepartmentChange = useCallback(
-    (lineNo: number, departmentId: string) => {
-      const dept = findDepartment(deptMaster, departmentId);
-      setImportRows((prev) =>
-        prev
-          ? prev.map((r, i) =>
-              (r.line ?? i + 1) === lineNo
-                ? {
-                    ...r,
-                    departmentId,
-                    department: dept?.name ?? '',
-                    // 手動選択はプルダウンのまま維持する（自動確定とは区別）
-                    departmentAutoMatched: false,
-                  }
-                : r,
-            )
-          : prev,
-      );
     },
     [deptMaster],
   );
@@ -916,7 +902,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       setImportWarnings(parsed.warnings);
 
       // 所属部門（部門名称 / 部門別名）を部門マスタと照合して部門IDを確定する
-      // 一致しない行はプレビュー上でプルダウン選択させる
+      // 一致しない行は取り込み不可の「問題」として表示する（手動変更は行わない）
       const resolved = parsed.rows.map(resolveImportDepartment);
 
       // 事前検証（DB へは書き込まない）
@@ -977,20 +963,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     //       一本化した。フロントでは同じ検証を二重に行わず、dryRun が返した
     //       warnings（不備の内容）をそのまま表示する。
 
-    // 所属部門が確定していない行（部門マスタに一致せず、画面でも未選択）。
-    // 重複行は取り込まないため対象外。
-    const unresolvedDeptProblems = importRows
-      .map((row, index) =>
-        !row.departmentId &&
-        !importFullDupLines.has(row.line ?? index + 1)
-          ? `${row.line ? `${row.line}行目：` : ''}所属部門を特定できません（ファイルの値が部門マスタの部門名称・部門別名と一致しません。プレビューで選択してください）`
-          : '',
-      )
-      .filter(Boolean);
-
-    // 取り込めない内容はバックエンド（dryRun）の warnings を単一の判定源にする
-    const problems = [...importWarnings, ...unresolvedDeptProblems];
-    if (problems.length > 0) {
+    // 取り込めない内容（不備・所属未確定・ファイル内重複）が 1 件でもあれば取り込まない
+    if (importProblems.length > 0) {
       Modal.warning({
         title: LABELS.importFormatErrorTitle,
         width: 620,
@@ -1006,7 +980,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                 overflow: 'auto',
               }}
             >
-              {problems.map((p) => (
+              {importProblems.map((p) => (
                 <li key={p}>{p}</li>
               ))}
             </ul>
@@ -1019,32 +993,50 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       message.error(t('W_KADOU_010'));
       return;
     }
-    if (importCounts.willAdd === 0) {
+    if (importCounts.willAdd === 0 && importCounts.updated === 0) {
       message.info(t('W_KADOU_011'));
       return;
     }
-    // 重複行（一意キーが既存データと一致）は一切取り込まない
-    const skipLines = Array.from(importFullDupLines);
     setSubmittingImport(true);
     try {
       const result = await importProjectRows(year, importRows.map(toApiRow), {
         opUser: operatorId,
-        skipLines,
       });
 
       // 取り込み後の一覧を DB から取り直す（システム項目ID はサーバー採番のため）
       await reloadProjects();
 
-      message.success(
-        t('I_KADOU_043', [
-          result.added,
-          result.fullDuplicateLines && result.fullDuplicateLines.length > 0
-            ? t('I_KADOU_044', [result.fullDuplicateLines.length])
-            : '',
-          skipLines.length > 0 ? t('I_KADOU_045', [skipLines.length]) : '',
-          result.skipped > 0 ? t('I_KADOU_046', [result.skipped]) : '',
-        ]),
-      );
+      Modal.success({
+        title: '一括読み込みが完了しました',
+        okText: '閉じる',
+        content: (
+          <Space size='large' wrap>
+            <Text>
+              新規{' '}
+              <Text strong style={{ color: '#389e0d' }}>
+                {result.added}
+              </Text>{' '}
+              件
+            </Text>
+            <Text>
+              更新{' '}
+              <Text strong style={{ color: '#d48806' }}>
+                {result.updated ?? 0}
+              </Text>{' '}
+              件
+            </Text>
+            {result.skipped > 0 && (
+              <Text>
+                スキップ{' '}
+                <Text strong style={{ color: '#cf1322' }}>
+                  {result.skipped}
+                </Text>{' '}
+                件
+              </Text>
+            )}
+          </Space>
+        ),
+      });
 
       const warnings = [...importWarnings, ...formatWarningDetails(result)];
       if (warnings.length > 0) {
@@ -1232,95 +1224,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     [handleEdit, handleDelete, deptMaster, validFilter, educationFilter],
   );
 
-  /** 一括読み込み：プレビュー表の列 */
-  const importColumns: TableColumnsType<ProjectImportRow> = [
-    {
-      // 行番号（＝エラーメッセージの「n行目」と一致する）
-      title: '行',
-      key: 'line',
-      width: 56,
-      align: 'right',
-      render: (_, row, index) => row.line ?? index + 1,
-    },
-    {
-      title: '区分',
-      key: 'kind',
-      width: 130,
-      /**
-       * 区分は行単位で判定する。
-       *   ファイル内重複 … 同じ一意キー（顧客/案件/チーム/Subチーム）の行がファイル内に複数ある
-       *                    → ファイル全体を中止（最優先。既存データとの重複は表示しない）
-       *   重複           … 一意キーが既存データと一致 → 取り込まない
-       *   追加           … 重複なし（そのまま追加）
-       */
-      render: (_, row, index) => {
-        // NOTE: 行番号は「プレビュー表での行番号」（row.line）を使う。
-        //       indexOf(row) は参照変化に弱いため使わない。
-        const lineNo = row.line ?? index + 1;
-        if (importFileDuplicates.lines.has(lineNo)) {
-          return <Tag color='magenta'>ファイル内重複</Tag>;
-        }
-        if (importFullDupLines.has(lineNo)) {
-          return <Tag color='red'>重複</Tag>;
-        }
-        return <Tag color='green'>追加</Tag>;
-      },
-    },
-    { title: '顧客', dataIndex: 'customer', key: 'customer', width: 130 },
-    { title: '案件', dataIndex: 'caseName', key: 'caseName', width: 130 },
-    { title: 'チーム', dataIndex: 'team', key: 'team', width: 90 },
-    { title: 'Subチーム', dataIndex: 'subTeam', key: 'subTeam', width: 100 },
-    {
-      title: '所属部門',
-      dataIndex: 'department',
-      key: 'department',
-      width: 170,
-      /**
-       * 所属部門の表示（要員情報の一括読み込みと同じ規則）：
-       *   1) ファイルの値が部門マスタに一致（自動確定）→ テキスト表示
-       *   2) 一致しない行 → プルダウンで選択させる（未選択は赤字）
-       *   3) 重複行（取り込まない）→ 参照のみ（プルダウンは出さない）
-       */
-      render: (_, row, index) => {
-        // NOTE: 行番号は「プレビュー表での行番号」（row.line）を使う
-        const lineNo = row.line ?? index + 1;
-        // ファイル内重複・既存データ重複の行は取り込まないので選択させない
-        const notImported =
-          importFileDuplicates.lines.has(lineNo) ||
-          importFullDupLines.has(lineNo);
-
-        if (notImported) {
-          return (
-            <Text>
-              {row.departmentId
-                ? departmentNameOfId(row.departmentId) ?? row.departmentId
-                : row.department || '－'}
-            </Text>
-          );
-        }
-        // 自動照合で確定した行だけテキスト表示
-        if (row.departmentAutoMatched && row.departmentId) {
-          return row.department || '－';
-        }
-        return (
-          <Select
-            size='small'
-            showSearch
-            optionFilterProp='label'
-            placeholder='所属部門を選択'
-            status={row.departmentId ? undefined : 'error'}
-            style={{ width: '100%' }}
-            value={row.departmentId || undefined}
-            options={departmentOptions}
-            onChange={(v: string) => handleImportDepartmentChange(lineNo, v)}
-          />
-        );
-      },
-    },
-    { title: '項目ID', dataIndex: 'projectCode', key: 'projectCode', width: 110 },
-    { title: 'Project名称', dataIndex: 'name', key: 'name', width: 150 },
-  ];
-
   return (
     <div className='screen-page'>
       {/* 画面ヘッダー */}
@@ -1330,7 +1233,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
             {year}年度　プロジェクト管理
           </Title>
           <Text type='secondary'>
-            プロジェクト（顧客・案件・チーム・Subチーム・所属部門・項目ID・Project名称）を管理します。必須は 顧客 / 案件 / 所属部門 の 3 項目で、略称 は「顧客の1文字目・案件・チーム・Subチーム」で自動生成されます。有効稼働・教育かどうかは統計の集計にだけ影響します（既定：有効 / 非教育）。下の「一括読み込む」から Excel / CSV を取り込めます（所属部門は部門マスタと照合し、一致しない場合はプレビューで選択します）。
+            プロジェクト（顧客・案件・チーム・Subチーム・所属部門・項目ID・Project名称）を管理します。必須は 顧客 / 案件 / 所属部門 の 3 項目で、略称 は「顧客の1文字目・案件・チーム・Subチーム」で自動生成されます。有効稼働・教育かどうかは統計の集計にだけ影響します（既定：有効 / 非教育）。下の「一括読み込む」から Excel / CSV を取り込めます（所属部門は部門マスタと照合し、一致しない場合は取り込めません）。
           </Text>
         </div>
       </div>
@@ -1591,134 +1494,82 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         />
       </Card>
 
-      {/* 一括読み込み：プレビュー（内容を確認してから取り込む） */}
+      {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
       <Modal
         open={importRows !== null}
         title='プロジェクト情報の一括読み込み'
-        okText={
-          importAborted
-            ? '閉じる'
-            : importNothingToAdd
-              ? '取り込む行がありません'
-              : `取り込む（${importCounts.willAdd} 件）`
-        }
+        okText='取り込む'
         cancelText='中止'
-        okButtonProps={{ disabled: importAborted || importNothingToAdd }}
         confirmLoading={submittingImport}
+        okButtonProps={{ disabled: importProblems.length > 0 }}
         onOk={() => void handleImportConfirm()}
         onCancel={handleImportCancel}
-        width={1020}
+        width={560}
       >
         {importRows && (
           <Space direction='vertical' style={{ width: '100%' }} size='middle'>
-            <Alert
-              type={
-                importAborted
-                  ? 'error'
-                  : importCounts.full > 0
-                    ? 'warning'
-                    : 'info'
-              }
-              showIcon
-              message={
-                importAborted
-                  ? LABELS.importAbortedMessage
-                  : [
-                      `対象 ${importCounts.total} 件`,
-                      `新規追加 ${importCounts.added} 件`,
-                      `重複 ${importCounts.full} 件`,
-                      `登録予定 ${importCounts.willAdd} 件`,
-                    ].join(' / ')
-              }
-              description={
-                importAborted
-                  ? importFileDuplicates.groups.length > 0
-                    ? `${importFileName}（${importSource}）：同じプロジェクト（顧客・案件・チーム・Subチーム）がファイル内に複数あります。${importFileDuplicates.groups
-                        .map(
-                          (g, i) =>
-                            `グループ${i + 1}：${g
-                              .map((n) => `${n}行目`)
-                              .join('・')}`,
-                        )
-                        .join(' / ')}。重複行を削除してから、もう一度取り込んでください（このファイルは 1 件も登録していません）。`
-                    : importCheck?.abortReason
-                      ? `${importFileName}（${importSource}）：${importCheck.abortReason}`
-                      : `${importFileName}（${importSource}）：一括取り込みを中止しました。ファイルを修正してから、もう一度取り込んでください。`
-                  : importCounts.full > 0
-                    ? `${importFileName}（${importSource}）のうち、同じプロジェクト（顧客・案件・チーム・Subチーム）が既に登録されている行（${importCounts.full} 件）は取り込みません（グレー表示）。`
-                    : `${importFileName}（${importSource}）を読み込みました。重複を除く${importCounts.willAdd} 件を登録します。`
-              }
-            />
+            <Text type='secondary'>
+              {importFileName}（{importSource}）
+            </Text>
             <Space size='large' wrap>
               <Text>
-                対象 <Text strong>{importCounts.total}</Text> 件
+                総件数 <Text strong>{importRows.length}</Text> 件
               </Text>
               <Text>
-                新規追加{' '}
+                新規予定{' '}
                 <Text strong style={{ color: '#389e0d' }}>
-                  {importCounts.added}
-                </Text>{' '}
-                件
-              </Text>
-              <Text>
-                重複{' '}
-                <Text strong style={{ color: '#cf1322' }}>
-                  {importCounts.full}
-                </Text>{' '}
-                件
-              </Text>
-              <Text>
-                登録予定{' '}
-                <Text strong style={{ color: '#1677ff' }}>
                   {importCounts.willAdd}
                 </Text>{' '}
                 件
               </Text>
+              <Text>
+                更新予定{' '}
+                <Text strong style={{ color: '#d48806' }}>
+                  {importCounts.updated}
+                </Text>{' '}
+                件
+              </Text>
             </Space>
-            <Text type='secondary' style={{ fontSize: 12 }}>
-              判定ルール：① ファイル内に同じ一意キー（顧客・案件・チーム・Subチーム）の行が 2
-              行以上ある → ファイル全体を中止（該当行だけ「ファイル内重複」と表示）　②
-              一意キーが既存データと一致 → 取り込まない（グレー表示）　③ それ以外 → 追加。
-              チーム・Subチームの空欄は「-」として比較します。
-            </Text>
-            {unresolvedDeptRows.length > 0 && (
+
+            {importProblems.length > 0 ? (
               <Alert
                 type='error'
                 showIcon
-                message={`所属部門を特定できない行が ${unresolvedDeptRows.length} 件あります`}
-                description='ファイルの「所属部門」が部門マスタの部門名称・部門別名と一致しませんでした。プレビュー表の「所属部門」で選択してください。未選択のままでは取り込めません。'
-              />
-            )}
-            {importWarnings.length > 0 && (
-              <Alert
-                type='warning'
-                showIcon
-                message={t('W_KADOU_013', [importWarnings.length])}
+                message={`取り込めない内容が ${importProblems.length} 件あります`}
                 description={
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
-                    {importWarnings.slice(0, 5).map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                    {importWarnings.length > 5 && (
-                      <li>{t('I_KADOU_049', [importWarnings.length - 5])}</li>
-                    )}
-                  </ul>
+                  <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {importProblems.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                    </ul>
+                    <Text
+                      type='danger'
+                      style={{
+                        display: 'block',
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: '1px solid #f0f0f0',
+                        fontSize: 12,
+                      }}
+                    >
+                      ファイルを修正してから、もう一度取り込んでください（このままでは取り込めません）。
+                    </Text>
+                  </div>
+                }
+              />
+            ) : (
+              <Alert
+                type='info'
+                showIcon
+                message='取り込み可能です'
+                description={
+                  importCounts.updated > 0
+                    ? `顧客・案件・チーム・Subチームが既に登録されている行（${importCounts.updated} 件）は更新し、残りの ${importCounts.willAdd} 件は新規追加します。中止した場合は 1 件も反映されません。`
+                    : `「取り込む」を押すと ${importCounts.willAdd} 件を DB に反映します。中止した場合は 1 件も反映されません。`
                 }
               />
             )}
-            <Table<ProjectImportRow>
-              rowKey={(row, index) => `${row.customer}-${row.caseName}-${index}`}
-              size='small'
-              columns={importColumns}
-              dataSource={importRows}
-              rowClassName={(_, index) => {
-                const line = index + 1;
-                if (importFileDuplicates.lines.has(line)) return '';
-                if (importFullDupLines.has(line)) return '';
-                return '';
-              }}
-              pagination={{ pageSize: 5, size: 'small', showSizeChanger: false }}
-            />
           </Space>
         )}
       </Modal>

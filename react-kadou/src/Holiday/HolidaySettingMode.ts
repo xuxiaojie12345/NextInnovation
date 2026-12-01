@@ -54,3 +54,13 @@ export interface HolidayRequest {
 export interface HolidayImportRequest {
   data: string[];
 }
+
+/** 休日一括読み込みの結果（API） */
+export interface HolidayImportApiResult {
+  /** 新規追加した件数 */
+  added: number;
+  /** 既に登録済みで更新した件数 */
+  updated: number;
+  /** 取り込み後の休日一覧 */
+  holidays: Holiday[];
+}

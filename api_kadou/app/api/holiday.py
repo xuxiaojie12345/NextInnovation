@@ -1,5 +1,10 @@
 from app.db.session import get_db
-from app.schemas.holiday import HolidayImportRequest, HolidayRequest, HolidaysResponse
+from app.schemas.holiday import (
+    HolidayImportRequest,
+    HolidayImportResponse,
+    HolidayRequest,
+    HolidaysResponse,
+)
 from app.services.holiday import add_holiday as add_holiday_Service
 from app.services.holiday import delete_holiday as delete_holiday_Service
 from app.services.holiday import findby_holidays as findby_holidays_Service
@@ -47,7 +52,7 @@ def delete_holiday(year: str, id: int, db: Session = Depends(get_db)):
 
 
 # 休日情報
-@router.post("/export/{year}", response_model=list[HolidaysResponse])
+@router.post("/export/{year}", response_model=HolidayImportResponse)
 def import_holiday(
     year: str,
     holidayImportRequest: HolidayImportRequest,

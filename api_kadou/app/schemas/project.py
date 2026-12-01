@@ -76,9 +76,6 @@ class ProjectImportRequest(BaseModel):
     rows: list[ProjectImportRow]
     # true = 検証のみ（DB へは書き込まない）
     dryRun: bool = False
-    # 画面でユーザーが「取り込まない」を選んだ行のファイル上行番号。
-    # 部分重複行のみ有効（完全重複行は指定に関係なく取り込まない）
-    skipLines: list[int] = []
     # ファイル内に「全項目完全一致」の行が2行以上あった場合に、
     # ファイル全体の取り込みを中止する（既定 true）
     abortOnFileDuplicate: bool = True
@@ -103,15 +100,18 @@ class ProjectImportResult(BaseModel):
     """一括取り込みの結果"""
 
     added: int = 0
+    # 既存データと一致（顧客/案件/チーム/Subチーム）したため更新した件数
+    updated: int = 0
+    # 更新した行のファイル上での行番号
+    updatedLines: list[int] = []
     skipped: int = 0
-    # 既存データと重複した件数（顧客/案件/チーム/Subチーム が一致）
+    # 既存データと一致した件数（顧客/案件/チーム/Subチーム が一致。＝更新対象）
     duplicated: int = 0
-    # 既存データと重複した行のファイル上での行番号（画面で「重複」を判定する用）
+    # 既存データと一致した行のファイル上での行番号
     duplicatedLines: list[int] = []
-    # 重複した行ごとの理由（行番号 → ['既存データと重複']）
+    # 既存データと一致した行ごとの理由（行番号 → ['既存データを更新']）
     duplicatedReasons: dict[int, list[str]] = {}
-    # 既存データと重複した行のファイル上行番号。
-    # この行は取り込まない（画面ではグレー表示・チェック不可）
+    # 既存データと一致した行のファイル上行番号（＝更新対象。旧項目名）
     fullDuplicateLines: list[int] = []
     # 旧仕様（部分重複）との互換用。現在は常に空。
     partialDuplicateLines: list[int] = []

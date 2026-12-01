@@ -408,14 +408,15 @@ def _row_unique_key(row) -> str:
     return _unique_key(row.customer, row.caseName, row.team, row.subTeam)
 
 
-# 部門名称 / 部門別名の照合キー。
+# 部門名称の照合キー。
 def _dept_match_key(value) -> str:
     if value is None:
         return ""
     return "".join(str(value).split())
 
 
-# 部門名称 / 部門別名 → 部門ID の索引を作る（年度単位）。
+# 部門名称 → 部門ID の索引を作る（年度単位）。
+# NOTE: 照合は部門名称のみで行う（部門別名は照合に使わない）。
 def _department_index(db: Session, year_id: str) -> dict[str, list[str]]:
     rows = (
         db.execute(
@@ -428,17 +429,16 @@ def _department_index(db: Session, year_id: str) -> dict[str, list[str]]:
     index: dict[str, list[str]] = {}
     for r in rows:
         dept_id = str(r["department_id"])
-        for key in (r["department_name"], r["department_alisa"]):
-            text_key = _dept_match_key(key)
-            if not text_key:
-                continue
-            ids = index.setdefault(text_key, [])
-            if dept_id not in ids:
-                ids.append(dept_id)
+        text_key = _dept_match_key(r["department_name"])
+        if not text_key:
+            continue
+        ids = index.setdefault(text_key, [])
+        if dept_id not in ids:
+            ids.append(dept_id)
     return index
 
 
-# 所属部門（名称 / 別名 / ID）から部門IDを解決する。
+# 所属部門（名称 / ID）から部門IDを解決する。
 def _resolve_department_id(index: dict[str, list[str]], department: str, year_id: str = "") -> tuple[str | None, bool]:
     # 既に部門ID（数字）が書かれている場合は、そのまま部門IDとして扱う
     text_value = _norm(department)
@@ -453,8 +453,9 @@ def _resolve_department_id(index: dict[str, list[str]], department: str, year_id
     return None, False
 
 
-# 指定年度の既存プロジェクトから一意キーの集合を作る。
-def _existing_keys(db: Session, year_id: str) -> set[str]:
+# 指定年度の既存プロジェクトから「一意キー → システム項目ID」の索引を作る。
+# 一括取り込みで、既存データと一致した行を「更新」に振り分けるために使う。
+def _existing_project_map(db: Session, year_id: str) -> dict[str, str]:
     rows = (
         db.execute(
             text(load_sql("project/project_duplicate_select.sql")),
@@ -463,7 +464,12 @@ def _existing_keys(db: Session, year_id: str) -> set[str]:
         .mappings()
         .all()
     )
-    return {_unique_key(r["customer"], r["case_name"], r["team"], r["sub_team"]) for r in rows}
+    return {
+        _unique_key(r["customer"], r["case_name"], r["team"], r["sub_team"]): str(
+            r["sys_project_id"]
+        )
+        for r in rows
+    }
 
 
 # 一意キー判断
@@ -536,31 +542,46 @@ def import_projects(
             continue
         valid_rows.append(row)
 
-    # 所属部門（名称 / 別名）→ 部門ID の索引（年度単位で 1 回だけ作る）
+    # 所属部門（名称）→ 部門ID の索引（年度単位で 1 回だけ作る）
     dept_index = _department_index(db, year_id)
 
-    # --- 2) 既存データとの重複判定（DB を参照）---
-    existing_keys = _existing_keys(db, year_id)
+    # --- 2) 既存データとの照合（一意キー）---
+    existing_map = _existing_project_map(db, year_id)
     to_add: list[tuple[ProjectImportRow, str | None]] = []
+    to_update: list[tuple[ProjectImportRow, str, str | None]] = []
     for row in valid_rows:
         key = _row_unique_key(row)
-        # 既存データと同じ一意キー → 取り込まない（重複として画面に表示する）
-        if key in existing_keys:
+        department_id, resolved = _resolve_department_id(dept_index, row.department)
+
+        # 既存データと同じ一意キー → 新規追加ではなく更新する
+        # NOTE: ファイル内重複は中止対象だが、中止しない設定でも
+        #       2 行目以降が新規追加されないよう空文字を目印に登録する。
+        existing_id = existing_map.get(key)
+        if existing_id:
+            result.updated += 1
             result.duplicated += 1
             if row.line is not None:
+                result.updatedLines.append(row.line)
                 result.duplicatedLines.append(row.line)
-                result.duplicatedReasons[row.line] = ["既存データと重複"]
-                result.fullDuplicateLines.append(row.line)
+                result.duplicatedReasons[row.line] = ["既存データを更新"]
+            # 所属部門が特定できない場合は所属を変更しない（既存値を維持する）
+            to_update.append(
+                (row, existing_id, department_id if resolved else None)
+            )
             continue
 
-        # 所属部門は必須（部門マスタに無い／曖昧な場合は取り込まない）
-        department_id, resolved = _resolve_department_id(dept_index, row.department)
+        # 同じファイル内で既に追加した行（中止しない設定時）は追加しない
+        if key in existing_map:
+            result.skipped += 1
+            continue
+
+        # 新規追加は所属部門が必須（部門マスタに無い／曖昧な場合は取り込まない）
         if not resolved:
             result.skipped += 1
             continue
 
         # 以降の行を重複として判定できるよう、キーを集合へ入れる
-        existing_keys.add(key)
+        existing_map[key] = ""
         if row.line is not None:
             result.addableLines.append(row.line)
         to_add.append((row, department_id))
@@ -571,7 +592,23 @@ def import_projects(
     if payload.dryRun:
         return result
 
-    # --- 4) 新規追加 ---
+    # --- 4) 既存データの更新 ---
+    for row, sys_project_id, department_id in to_update:
+        db.execute(
+            text(load_sql("project/project_import_update.sql")),
+            {
+                "year_id": year_id,
+                "sys_project_id": sys_project_id,
+                "department_id": department_id,
+                "project_id": _norm(row.projectCode) or None,
+                "project_name": _norm(row.project_name) or None,
+                "now_dt": system_now(db),
+                "op_user": op_user,
+            },
+        )
+    db.commit()
+
+    # --- 5) 新規追加 ---
     for row, department_id in to_add:
         create_project(
             db,
