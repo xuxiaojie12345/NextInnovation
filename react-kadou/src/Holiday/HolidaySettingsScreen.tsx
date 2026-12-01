@@ -202,6 +202,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
         .then((data) => {
           setHolidays(data);
           message.success(messageInfo("I_KADOU_018", [formatDate(row.date)]));
+          handleResetForm();
         })
         .catch((error) => {
           isApiError(error);

@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
   Card,
@@ -11,35 +17,35 @@ import {
   Table,
   Tag,
   Typography,
-} from 'antd';
-import type { TableColumnsType } from 'antd';
+} from "antd";
+import type { TableColumnsType } from "antd";
 import {
   CheckOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
-} from '@ant-design/icons';
+} from "@ant-design/icons";
 import {
   Department,
   DepartmentKind,
   DepartmentLocation,
-} from '../WorkStatus/WorkStatusMode';
+} from "../WorkStatus/WorkStatusMode";
 import {
   DEPT_KIND_OPTIONS as KIND_OPTIONS,
   LOCATION_OPTIONS,
   kindLabelOf,
-} from '../constants/options';
-import { departmentLabelOf } from './departmentUtils';
-import { messageInfo } from '../constants/messages';
-import { apiErrorMessage } from '../utils/errorMessage';
+} from "../constants/options";
+import { departmentLabelOf } from "./departmentUtils";
+import { messageInfo } from "../constants/messages";
+import { apiErrorMessage } from "../utils/errorMessage";
 import {
   addDepartment,
   deleteDepartment,
   fetchDepartments,
   updateDepartment,
-} from './DepartmentManagement.API';
-import { notifySystemError } from '../utils/systemError';
-import type { DepartmentManagementScreenProps } from './DepartmentManagementMode';
+} from "./DepartmentManagement.API";
+import { notifySystemError } from "../utils/systemError";
+import type { DepartmentManagementScreenProps } from "./DepartmentManagementMode";
 
 const { Title, Text } = Typography;
 
@@ -61,11 +67,11 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   active,
 }) => {
   // 名称（新規登録 / 修正で共用）
-  const [name, setName] = useState('');
+  const [name, setName] = useState("");
   // 部門別名（新規登録 / 修正で共用。任意入力）
-  const [alisa, setAlisa] = useState('');
+  const [alisa, setAlisa] = useState("");
   // 種別（新規登録 / 修正で共用）
-  const [kind, setKind] = useState<DepartmentKind>('dept');
+  const [kind, setKind] = useState<DepartmentKind>("dept");
   // 拠点（新規登録 / 修正で共用。必須のため未選択を許可する）
   const [location, setLocation] = useState<DepartmentLocation | undefined>(
     undefined,
@@ -100,7 +106,8 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
         if (alive) setDepartmentsRef.current(list);
       } catch (err) {
         if (!notifySystemError(err)) {
-          if (alive) message.error(apiErrorMessage(err, messageInfo('E_KADOU_020')));
+          if (alive)
+            message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
         }
       } finally {
         if (alive) setLoading(false);
@@ -118,9 +125,9 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   /** フォームを初期化（修正モードも解除） */
   const handleResetForm = useCallback(() => {
     setEditingId(null);
-    setName('');
-    setAlisa('');
-    setKind('dept');
+    setName("");
+    setAlisa("");
+    setKind("dept");
     setLocation(undefined);
   }, []);
 
@@ -128,10 +135,10 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   const handleEdit = useCallback((row: Department) => {
     setEditingId(row.departmentId);
     setName(row.name);
-    setAlisa(row.alisa ?? '');
-    setKind(row.kind ?? 'dept');
+    setAlisa(row.alisa ?? "");
+    setKind(row.kind ?? "dept");
     setLocation(row.location);
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
   /** 削除 */
@@ -145,13 +152,16 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
         );
         setEditingId((prev) => (prev === row.departmentId ? null : prev));
         message.success(
-          messageInfo('I_KADOU_003', [row.location, kindLabelOf(row.kind), row.name]),
+          messageInfo("I_KADOU_003", [
+            row.location,
+            kindLabelOf(row.kind),
+            row.name,
+          ]),
         );
+        handleResetForm();
       } catch (err) {
         if (!notifySystemError(err)) {
-          message.error(
-            apiErrorMessage(err, messageInfo('E_KADOU_022'))
-          );
+          message.error(apiErrorMessage(err, messageInfo("E_KADOU_022")));
         }
       } finally {
         setSaving(false);
@@ -164,11 +174,11 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   const handleSubmit = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      message.warning(messageInfo('W_KADOU_001', ['名称']));
+      message.warning(messageInfo("W_KADOU_001", ["名称"]));
       return;
     }
     if (!location) {
-      message.warning(messageInfo('W_KADOU_002', ['拠点']));
+      message.warning(messageInfo("W_KADOU_002", ["拠点"]));
       return;
     }
     if (saving) return;
@@ -192,19 +202,19 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
           prev.map((d) => (d.departmentId === editingId ? updated : d)),
         );
         message.success(
-          messageInfo('I_KADOU_002', [location, kindLabelOf(kind), trimmed]),
+          messageInfo("I_KADOU_002", [location, kindLabelOf(kind), trimmed]),
         );
       } else {
         const created = await addDepartment(year, payload, operatorId);
         setDepartments((prev) => [...prev, created]);
         message.success(
-          messageInfo('I_KADOU_001', [location, kindLabelOf(kind), trimmed]),
+          messageInfo("I_KADOU_001", [location, kindLabelOf(kind), trimmed]),
         );
       }
       handleResetForm();
     } catch (err) {
       if (!notifySystemError(err)) {
-        message.error(apiErrorMessage(err, messageInfo('E_KADOU_022')));
+        message.error(apiErrorMessage(err, messageInfo("E_KADOU_022")));
       }
     } finally {
       setSaving(false);
@@ -214,70 +224,75 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   const columns: TableColumnsType<Department> = useMemo(
     () => [
       {
-        title: '名称',
-        dataIndex: 'name',
-        key: 'name',
+        title: "名称",
+        dataIndex: "name",
+        key: "name",
         width: 300,
         render: (_: string, row) =>
           departmentLabelOf(departments, row.departmentId),
       },
       {
         // 部門別名（任意。一括取入の「所属部門」列との照合に使う）
-        title: '部門別名',
-        dataIndex: 'alisa',
-        key: 'alisa',
+        title: "部門別名",
+        dataIndex: "alisa",
+        key: "alisa",
         width: 320,
-        render: (v: string | undefined) => v && v.trim() ? v : <Text type='secondary'>—</Text>,
+        render: (v: string | undefined) =>
+          v && v.trim() ? v : <Text type="secondary">—</Text>,
       },
       {
         // 拠点（天津 / 済南）
-        title: '拠点',
-        dataIndex: 'location',
-        key: 'location',
+        title: "拠点",
+        dataIndex: "location",
+        key: "location",
         width: 100,
         render: (v: DepartmentLocation) =>
-          v === 'TJ' ? <Tag color='cyan'>天津</Tag> : <Tag color='geekblue'>済南</Tag>,
+          v === "TJ" ? (
+            <Tag color="cyan">天津</Tag>
+          ) : (
+            <Tag color="geekblue">済南</Tag>
+          ),
       },
       {
         // 種別（部門 / 協力会社）。協力会社は稼働率統計の対象外
-        title: '種別',
-        dataIndex: 'kind',
-        key: 'kind',
+        title: "種別",
+        dataIndex: "kind",
+        key: "kind",
         width: 120,
         render: (v: DepartmentKind | undefined) =>
-          v === 'partner' ? (
-            <Tag color='purple'>協力会社</Tag>
+          v === "partner" ? (
+            <Tag color="purple">協力会社</Tag>
           ) : (
             <Tag>部門</Tag>
           ),
       },
       {
-        title: '操作',
-        key: 'action',
+        title: "操作",
+        key: "action",
         width: 150,
-        align: 'center',
+        align: "center",
         render: (_, row) => (
           <Space size={0}>
             <Button
-              type='link'
-              size='small'
+              type="link"
+              size="small"
               icon={<EditOutlined />}
               onClick={() => handleEdit(row)}
             >
               修正
             </Button>
             <Popconfirm
-              title='削除の確認'
-              description={messageInfo('I_KADOU_004', [
+              title="削除の確認"
+              description={messageInfo("I_KADOU_004", [
                 kindLabelOf(row.kind),
                 row.name,
               ])}
-              okText='削除'
-              cancelText='キャンセル'
+              okText="削除"
+              cancelText="キャンセル"
               okButtonProps={{ danger: true }}
               onConfirm={() => handleDelete(row)}
             >
-              <Button type='text' danger size='small' icon={<DeleteOutlined />}>
+              <Button type="text" danger size="small" icon={<DeleteOutlined />}>
                 削除
               </Button>
             </Popconfirm>
@@ -289,14 +304,14 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   );
 
   return (
-    <div className='screen-page'>
+    <div className="screen-page">
       {/* 画面ヘッダー */}
-      <div className='screen-header'>
+      <div className="screen-header">
         <div>
           <Title level={4} style={{ margin: 0 }}>
             {year}年度　部門管理
           </Title>
-          <Text type='secondary'>
+          <Text type="secondary">
             要員の「所属」・プロジェクトの「所属部門」として選択できる部門と協力会社を管理します。
             拠点（天津／済南）は必須で、済南稼働率統計は拠点が済南の部門のみを集計対象にします。
             部門名は同名可のため、同名部門がある場合は名称に部門IDを付けて表示します。
@@ -309,13 +324,15 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
       <div ref={formRef}>
         {/* 新規登録 / 修正フォーム */}
         <Card
-          title={isEditing ? '部門／協力会社の修正' : '部門／協力会社の新規登録'}
-          className='screen-card dept-wide-card'
-          extra={isEditing ? <Tag color='blue'>修正中</Tag> : undefined}
+          title={
+            isEditing ? "部門／協力会社の修正" : "部門／協力会社の新規登録"
+          }
+          className="screen-card dept-wide-card"
+          extra={isEditing ? <Tag color="blue">修正中</Tag> : undefined}
         >
-          <Space wrap align='end' size='middle'>
+          <Space wrap align="end" size="middle">
             <div>
-              <div className='form-label'>種別</div>
+              <div className="form-label">種別</div>
               <Select
                 value={kind}
                 onChange={(v: DepartmentKind) => setKind(v)}
@@ -325,9 +342,9 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
               />
             </div>
             <div>
-              <div className='form-label'>名称（必須・同名可）</div>
+              <div className="form-label">名称（必須・同名可）</div>
               <Input
-                placeholder='例：人事部／協力会社B'
+                placeholder="例：人事部／協力会社B"
                 value={name}
                 maxLength={20}
                 onChange={(e) => setName(e.target.value)}
@@ -337,9 +354,9 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
               />
             </div>
             <div>
-              <div className='form-label'>部門別名</div>
+              <div className="form-label">部門別名</div>
               <Input
-                placeholder='例：人事部（一括取入用）'
+                placeholder="例：人事部（一括取入用）"
                 value={alisa}
                 maxLength={20}
                 onChange={(e) => setAlisa(e.target.value)}
@@ -349,9 +366,9 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
               />
             </div>
             <div>
-              <div className='form-label'>拠点（必須）</div>
+              <div className="form-label">拠点（必須）</div>
               <Select
-                placeholder='拠点を選択'
+                placeholder="拠点を選択"
                 value={location}
                 onChange={(v: DepartmentLocation) => setLocation(v)}
                 options={LOCATION_OPTIONS}
@@ -360,19 +377,19 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
               />
             </div>
             <Button
-              type='primary'
+              type="primary"
               icon={isEditing ? <CheckOutlined /> : <PlusOutlined />}
               onClick={handleSubmit}
               loading={saving}
             >
-              {isEditing ? '修正する' : '登録する'}
+              {isEditing ? "修正する" : "登録する"}
             </Button>
             {isEditing && (
               <Button onClick={handleResetForm} disabled={saving}>
                 キャンセル
               </Button>
             )}
-            <Button type='text' onClick={handleResetForm} disabled={saving}>
+            <Button type="text" onClick={handleResetForm} disabled={saving}>
               クリア
             </Button>
           </Space>
@@ -381,21 +398,21 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
 
       {/* 一覧（名称と種別のみ表示。協力会社も同じ一覧） */}
       <Card
-        title='部門一覧（協力会社を含む）'
-        className='screen-card dept-wide-card'
+        title="部門一覧（協力会社を含む）"
+        className="screen-card dept-wide-card"
         style={{ marginTop: 12 }}
-        extra={<Text type='secondary'>全 {departments.length} 件</Text>}
+        extra={<Text type="secondary">全 {departments.length} 件</Text>}
       >
         <Spin spinning={loading}>
           <Table<Department>
-            rowKey='departmentId'
-            size='small'
+            rowKey="departmentId"
+            size="small"
             columns={columns}
             dataSource={departments}
             rowClassName={(row) =>
-              row.departmentId === editingId ? 'project-row-editing' : ''
+              row.departmentId === editingId ? "project-row-editing" : ""
             }
-            pagination={{ pageSize: 8, size: 'small', showSizeChanger: false }}
+            pagination={{ pageSize: 8, size: "small", showSizeChanger: false }}
           />
         </Spin>
       </Card>

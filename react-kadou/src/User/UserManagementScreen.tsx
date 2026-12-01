@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Button,
   Card,
@@ -11,39 +17,42 @@ import {
   Table,
   Tag,
   Typography,
-} from 'antd';
-import type { TableColumnsType } from 'antd';
+} from "antd";
+import type { TableColumnsType } from "antd";
 import {
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
   UserOutlined,
-} from '@ant-design/icons';
-import type { AuthUser, UserRole } from '../types/user';
-import type { Department } from '../WorkStatus/WorkStatusMode';
-import { ROLE_OPTIONS, roleLabelOf } from '../constants/options';
-import { departmentLabelOf, findDepartment } from '../Department/departmentUtils';
-import { fetchDepartments } from '../Department/DepartmentManagement.API';
-import { messageInfo } from '../constants/messages';
-import { apiErrorMessage } from '../utils/errorMessage';
-import { notifySystemError } from '../utils/systemError';
-import { validatePassword, PASSWORD_MAX_LENGTH } from '../Login/passwordRules';
+} from "@ant-design/icons";
+import type { AuthUser, UserRole } from "../types/user";
+import type { Department } from "../WorkStatus/WorkStatusMode";
+import { ROLE_OPTIONS, roleLabelOf } from "../constants/options";
+import {
+  departmentLabelOf,
+  findDepartment,
+} from "../Department/departmentUtils";
+import { fetchDepartments } from "../Department/DepartmentManagement.API";
+import { messageInfo } from "../constants/messages";
+import { apiErrorMessage } from "../utils/errorMessage";
+import { notifySystemError } from "../utils/systemError";
+import { validatePassword, PASSWORD_MAX_LENGTH } from "../Login/passwordRules";
 import {
   addUser,
   deleteUser,
   fetchUsers,
   updateUser,
-} from './UserManagement.API';
-import './UserManagementScreen.css';
-import type { UserManagementScreenProps } from './UserManagementMode';
+} from "./UserManagement.API";
+import "./UserManagementScreen.css";
+import type { UserManagementScreenProps } from "./UserManagementMode";
 
 const { Title, Text } = Typography;
 
 /** 職級（ロール）→ Tag 色 */
 const ROLE_COLOR: Record<UserRole, string> = {
-  bucho: 'blue',
-  'jigyo-bucho': 'geekblue',
-  admin: 'red',
+  bucho: "blue",
+  "jigyo-bucho": "geekblue",
+  admin: "red",
 };
 
 /**
@@ -65,13 +74,13 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   // 編集中のユーザーID（null = 新規追加モード / '' = 未選択）
   const [editingId, setEditingId] = useState<string | null>(null);
   // フォーム
-  const [userId, setUserId] = useState('');
-  const [name, setName] = useState('');
-  const [role, setRole] = useState<UserRole>('bucho');
+  const [userId, setUserId] = useState("");
+  const [name, setName] = useState("");
+  const [role, setRole] = useState<UserRole>("bucho");
   const [departmentId, setDepartmentId] = useState<string | undefined>(
     undefined,
   );
-  const [password, setPassword] = useState('');
+  const [password, setPassword] = useState("");
   // 初期データのロード中フラグ
   const [loading, setLoading] = useState(false);
   // 登録 / 修正 / 削除の実行中フラグ（二重送信防止）
@@ -97,7 +106,8 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         if (alive) setUsersRef.current(list);
       } catch (err) {
         if (!notifySystemError(err)) {
-          if (alive) message.error(apiErrorMessage(err, messageInfo('E_KADOU_020')));
+          if (alive)
+            message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
         }
       } finally {
         if (alive) setLoading(false);
@@ -134,7 +144,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
 
   // 管理者の人数（最後の管理者を守るため）
   const adminCount = useMemo(
-    () => users.filter((u) => u.role === 'admin').length,
+    () => users.filter((u) => u.role === "admin").length,
     [users],
   );
 
@@ -154,11 +164,11 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   /** フォームの初期化 */
   const resetForm = useCallback(() => {
     setEditingId(null);
-    setUserId('');
-    setName('');
-    setRole('bucho');
+    setUserId("");
+    setName("");
+    setRole("bucho");
     setDepartmentId(undefined);
-    setPassword('');
+    setPassword("");
   }, []);
 
   /** 行の編集開始 */
@@ -185,16 +195,16 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
     const id = userId.trim();
     const nm = name.trim();
     if (!id) {
-      message.warning(messageInfo('W_KADOU_005'));
+      message.warning(messageInfo("W_KADOU_005"));
       return;
     }
     // ユーザーIDは半角英数字のみ許可（最大5文字。maxLengthで入力は制限済み）
     if (!/^[A-Za-z0-9]+$/.test(id)) {
-      message.warning(messageInfo('W_KADOU_004'));
+      message.warning(messageInfo("W_KADOU_004"));
       return;
     }
     if (!nm) {
-      message.warning(messageInfo('W_KADOU_001', ['氏名']));
+      message.warning(messageInfo("W_KADOU_001", ["氏名"]));
       return;
     }
     // パスワード：ログイン画面と同じ検証ルール（必須・最大50文字・半角英数+記号のみ）
@@ -210,12 +220,8 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
       if (isEditing && editingId) {
         const target = users.find((u) => u.userId === editingId);
         // 最後の管理者を降格させない
-        if (
-          target?.role === 'admin' &&
-          role !== 'admin' &&
-          adminCount <= 1
-        ) {
-          message.error(messageInfo('E_KADOU_005'));
+        if (target?.role === "admin" && role !== "admin" && adminCount <= 1) {
+          message.error(messageInfo("E_KADOU_005"));
           return;
         }
         const updated = await updateUser(
@@ -224,14 +230,14 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             name: nm,
             role,
             departmentId,
-            password: password || '',
+            password: password || "",
           },
           operatorId,
         );
         setUsers((prev) =>
           prev.map((u) => (u.userId === editingId ? updated : u)),
         );
-        message.success(messageInfo('E_KADOU_008', [nm]));
+        message.success(messageInfo("E_KADOU_008", [nm]));
       } else {
         const created = await addUser(
           {
@@ -239,17 +245,17 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             name: nm,
             role,
             departmentId,
-            password: password || '',
+            password: password || "",
           },
           operatorId,
         );
         setUsers((prev) => [...prev, created]);
-        message.success(messageInfo('E_KADOU_009', [nm]));
+        message.success(messageInfo("E_KADOU_009", [nm]));
       }
       resetForm();
     } catch (err) {
       if (!notifySystemError(err)) {
-        message.error(apiErrorMessage(err, messageInfo('E_KADOU_020')));
+        message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
       }
     } finally {
       setSaving(false);
@@ -274,25 +280,23 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const handleDelete = useCallback(
     async (user: AuthUser) => {
       if (user.userId === currentUserId) {
-        message.error(messageInfo('E_KADOU_007'));
+        message.error(messageInfo("E_KADOU_007"));
         return;
       }
-      if (user.role === 'admin' && adminCount <= 1) {
-        message.error(messageInfo('E_KADOU_006'));
+      if (user.role === "admin" && adminCount <= 1) {
+        message.error(messageInfo("E_KADOU_006"));
         return;
       }
       if (saving) return;
       setSaving(true);
       try {
         await deleteUser(user.userId);
-        setUsers((prev) =>
-          prev.filter((u) => u.userId !== user.userId),
-        );
+        setUsers((prev) => prev.filter((u) => u.userId !== user.userId));
         if (editingId === user.userId) resetForm();
-        message.success(messageInfo('E_KADOU_010', [user.name]));
+        message.success(messageInfo("E_KADOU_010", [user.name]));
       } catch (err) {
         if (!notifySystemError(err)) {
-          message.error(apiErrorMessage(err, messageInfo('E_KADOU_020')));
+          message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
         }
       } finally {
         setSaving(false);
@@ -304,57 +308,59 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const columns: TableColumnsType<AuthUser> = useMemo(
     () => [
       {
-        title: 'ユーザーID',
-        dataIndex: 'userId',
-        key: 'userId',
+        title: "ユーザーID",
+        dataIndex: "userId",
+        key: "userId",
         width: 150,
         render: (v: string, row) => (
           <Space size={4}>
             <UserOutlined />
             <span>{v}</span>
-            {row.userId === currentUserId && <Tag color='green'>ログイン中</Tag>}
+            {row.userId === currentUserId && (
+              <Tag color="green">ログイン中</Tag>
+            )}
           </Space>
         ),
       },
-      { title: '氏名', dataIndex: 'name', key: 'name', width: 160 },
+      { title: "氏名", dataIndex: "name", key: "name", width: 160 },
       {
-        title: '職級',
-        dataIndex: 'role',
-        key: 'role',
+        title: "職級",
+        dataIndex: "role",
+        key: "role",
         width: 100,
         render: (_: unknown, row) => (
           <Tag color={ROLE_COLOR[row.role]}>{roleLabelOf(row.role)}</Tag>
         ),
       },
       {
-        title: '所属部門',
-        dataIndex: 'departmentId',
-        key: 'departmentId',
+        title: "所属部門",
+        dataIndex: "departmentId",
+        key: "departmentId",
         width: 165,
         render: (v?: string) => {
-          if (!v) return '（全部門）';
+          if (!v) return "（全部門）";
           if (findDepartment(deptMaster, v)) {
             return departmentLabelOf(deptMaster, v);
           }
-          return '（全部門）';
+          return "（全部門）";
         },
       },
       {
-        title: 'パスワード',
-        dataIndex: 'password',
-        key: 'password',
+        title: "パスワード",
+        dataIndex: "password",
+        key: "password",
         width: 160,
         ellipsis: { showTitle: true },
       },
       {
-        title: '操作',
-        key: 'action',
+        title: "操作",
+        key: "action",
         width: 160,
         render: (_: unknown, row) => (
           <Space>
             <Button
-              type='text'
-              size='small'
+              type="text"
+              size="small"
               icon={<EditOutlined />}
               onClick={() => handleEdit(row)}
               disabled={saving}
@@ -362,17 +368,17 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
               編集
             </Button>
             <Popconfirm
-              title='ユーザー削除の確認'
+              title="ユーザー削除の確認"
               description={`「${row.name}」を削除しますか？`}
-              okText='削除'
-              cancelText='キャンセル'
+              okText="削除"
+              cancelText="キャンセル"
               okButtonProps={{ danger: true }}
               onConfirm={() => handleDelete(row)}
             >
               <Button
-                type='text'
+                type="text"
                 danger
-                size='small'
+                size="small"
                 icon={<DeleteOutlined />}
                 disabled={saving}
               >
@@ -392,23 +398,21 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const loggedInUser = currentUserId
     ? users.find((u) => u.userId === currentUserId)
     : undefined;
-  const canManage = loggedInUser ? loggedInUser.role === 'admin' : allowManage;
+  const canManage = loggedInUser ? loggedInUser.role === "admin" : allowManage;
 
   if (!canManage) {
     return (
-      <div className='screen-page'>
-        <div className='screen-header'>
+      <div className="screen-page">
+        <div className="screen-header">
           <div>
             <Title level={4} style={{ margin: 0 }}>
               ユーザー管理
             </Title>
-            <Text type='secondary'>
-              この画面は管理者のみ利用できます。
-            </Text>
+            <Text type="secondary">この画面は管理者のみ利用できます。</Text>
           </div>
         </div>
-        <Card className='screen-card' style={{ marginTop: 12 }}>
-          <Text type='danger'>
+        <Card className="screen-card" style={{ marginTop: 12 }}>
+          <Text type="danger">
             権限がありません。管理者アカウントでログインしてください。
           </Text>
         </Card>
@@ -417,70 +421,70 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   }
 
   return (
-    <div className='screen-page'>
-      <div className='screen-header'>
+    <div className="screen-page">
+      <div className="screen-header">
         <div>
           <Title level={4} style={{ margin: 0 }}>
             ユーザー管理
           </Title>
-          <Text type='secondary'>
+          <Text type="secondary">
             ログインユーザーの追加・変更・削除と、職級（部長｜事業部長｜管理者）の設定を行います。
             この画面の内容は年度に依存しません。
           </Text>
         </div>
-        <Tag color='red'>管理者のみ</Tag>
+        <Tag color="red">管理者のみ</Tag>
       </div>
 
       {/* 登録フォーム */}
       <Card
-        className='screen-card'
-        title={isEditing ? 'ユーザーの変更' : 'ユーザーの追加'}
+        className="screen-card"
+        title={isEditing ? "ユーザーの変更" : "ユーザーの追加"}
         style={{ marginTop: 12 }}
       >
-        <div className='user-form'>
-          <div className='form-field'>
-            <span className='form-label'>ユーザーID</span>
+        <div className="user-form">
+          <div className="form-field">
+            <span className="form-label">ユーザーID</span>
             <Input
               value={userId}
-              placeholder='例：adm01'
+              placeholder="例：adm01"
               maxLength={5}
               onChange={(e) => setUserId(e.target.value)}
               disabled={saving || isEditing}
             />
           </div>
-          <div className='form-field'>
-            <span className='form-label'>氏名</span>
+          <div className="form-field">
+            <span className="form-label">氏名</span>
             <Input
               value={name}
-              placeholder='例：山田　一郎'
+              placeholder="例：山田　一郎"
               maxLength={10}
               onChange={(e) => setName(e.target.value)}
               disabled={saving}
             />
           </div>
-          <div className='form-field'>
-            <span className='form-label'>職級</span>
+          <div className="form-field">
+            <span className="form-label">職級</span>
             <Select
               value={role}
               options={ROLE_OPTIONS}
               onChange={(v: UserRole) => setRole(v)}
-              style={{ width: '100%' }}
+              style={{ width: "100%" }}
               disabled={saving}
             />
           </div>
-          <div className='form-field'>
-            <span className='form-label'>所属部門</span>
+          <div className="form-field">
+            <span className="form-label">所属部門</span>
             <Select
               value={departmentId}
               options={deptOptions}
               allowClear
               showSearch
-              optionFilterProp='label'
-              placeholder='（未選択＝全部門）'
+              optionFilterProp="label"
+              placeholder="（未選択＝全部門）"
               notFoundContent={
                 loadingDepartments
-                  ? '読み込み中...'
-                  : '部門が登録されていません'
+                  ? "読み込み中..."
+                  : "部門が登録されていません"
               }
               onChange={(v?: string) => setDepartmentId(v)}
               // 選択した部門名が長くても幅が広がらないよう固定幅にする
@@ -488,46 +492,48 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
               disabled={saving || loadingDepartments}
             />
           </div>
-          <div className='form-field'>
-            <span className='form-label'>パスワード</span>
+          <div className="form-field">
+            <span className="form-label">パスワード</span>
             <Input.Password
+              placeholder="例：password123"
               value={password}
               maxLength={PASSWORD_MAX_LENGTH}
               onChange={(e) => setPassword(e.target.value)}
               disabled={saving}
             />
           </div>
-          <Space className='user-form-actions'>
+          <Space className="user-form-actions">
             <Button
-              type='primary'
+              type="primary"
               icon={<PlusOutlined />}
               onClick={handleSubmit}
               loading={saving}
             >
-              {isEditing ? '更新' : '追加'}
+              {isEditing ? "更新" : "追加"}
             </Button>
             <Button onClick={resetForm} disabled={saving}>
               クリア
             </Button>
           </Space>
         </div>
-        <Text type='secondary' className='user-note'>
-          ※ 部長は「所属部門」を設定すると、ログイン直後にその部門で絞り込まれます（未設定＝全部門）。
+        <Text type="secondary" className="user-note">
+          ※
+          部長は「所属部門」を設定すると、ログイン直後にその部門で絞り込まれます（未設定＝全部門）。
           パスワードは保存対象です（バックエンドで管理）。
         </Text>
       </Card>
 
       {/* 一覧 */}
       <Card
-        className='screen-card'
+        className="screen-card"
         title={`ユーザー一覧（${users.length} 名）`}
         style={{ marginTop: 12 }}
       >
         <Spin spinning={loading}>
           <Table<AuthUser>
-            rowKey='userId'
-            size='small'
-            tableLayout='fixed'
+            rowKey="userId"
+            size="small"
+            tableLayout="fixed"
             columns={columns}
             dataSource={users}
             pagination={false}

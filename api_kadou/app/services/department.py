@@ -15,7 +15,7 @@ def list_departments(db: Session, year_id: str) -> list[dict]:
 
 
 # 部門を追加し、作成した部門を返す
-def create_department(db: Session, year_id: str, data: dict, op_user: str = _DEFAULT_OP_USER) -> dict:
+def create_department(db: Session, year_id: str, data: dict, op_user: str | None = _DEFAULT_OP_USER) -> dict:
     conn = db.connection()
     try:
         res = conn.execute(
@@ -48,7 +48,7 @@ def update_department(
     year_id: str,
     department_id: str,
     data: dict,
-    op_user: str = _DEFAULT_OP_USER,
+    op_user: str | None = _DEFAULT_OP_USER,
 ) -> dict:
     conn = db.connection()
     res = conn.execute(

@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Button,
@@ -14,25 +20,25 @@ import {
   Tag,
   Typography,
   Upload,
-} from 'antd';
-import type { TableColumnsType } from 'antd';
+} from "antd";
+import type { TableColumnsType } from "antd";
 import {
   CheckOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
   UploadOutlined,
-} from '@ant-design/icons';
-import dayjs, { Dayjs } from 'dayjs';
-import { Department, Project } from '../WorkStatus/WorkStatusMode';
-import { findDepartment } from '../Department/departmentUtils';
-import { fetchDepartments } from '../Department/DepartmentManagement.API';
+} from "@ant-design/icons";
+import dayjs, { Dayjs } from "dayjs";
+import { Department, Project } from "../WorkStatus/WorkStatusMode";
+import { findDepartment } from "../Department/departmentUtils";
+import { fetchDepartments } from "../Department/DepartmentManagement.API";
 import {
   PROJECT_IMPORT_ACCEPT,
   PROJECT_IMPORT_FORMAT_HINT,
   ProjectImportRow,
   parseProjectFile,
-} from './projectImport';
+} from "./projectImport";
 import {
   ProjectApiInfo,
   ProjectImportAbortedError,
@@ -43,15 +49,15 @@ import {
   fetchProjects,
   importProjectRows,
   updateProject,
-} from './Project.API';
-import { notifySystemError } from '../utils/systemError';
-import { apiErrorMessage } from '../utils/errorMessage';
-import { messageInfo as t } from '../constants/messages';
-import './ProjectManagementScreen.css';
+} from "./Project.API";
+import { notifySystemError } from "../utils/systemError";
+import { apiErrorMessage } from "../utils/errorMessage";
+import { messageInfo as t } from "../constants/messages";
+import "./ProjectManagementScreen.css";
 import type {
   ProjectFormValues,
   ProjectManagementScreenProps,
-} from './ProjectManagementMode';
+} from "./ProjectManagementMode";
 
 const { Title, Text } = Typography;
 
@@ -61,15 +67,15 @@ const LABELS = {
    * 一括読み込みの不備確認ダイアログ。
    * NOTE: 不備の内容はバックエンド（dryRun の warnings）が返すものをそのまま並べる。
    */
-  importFormatErrorTitle: '取り込めない行があります',
+  importFormatErrorTitle: "取り込めない行があります",
   importFormatErrorLead:
-    '以下の内容を直してから取り込んでください。中止した場合は 1 件も反映されません。',
+    "以下の内容を直してから取り込んでください。中止した場合は 1 件も反映されません。",
   /** 一括読み込み：エラーが複数あった場合の「ほか」 */
-  more: ' ほか',
+  more: " ほか",
 } as const;
 
 /** チーム / Subチーム の未入力は DB 上 "-" として扱う */
-const TEAM_EMPTY = '-';
+const TEAM_EMPTY = "-";
 
 /**
  * 略称で「未入力」とみなす値。
@@ -77,23 +83,23 @@ const TEAM_EMPTY = '-';
  * （そうしないと「顧客・案件・－・－」のように余計な区切りが付く）。
  */
 const ABBR_EMPTY_VALUES: ReadonlySet<string> = new Set([
-  '',
-  '-',
-  'ー',
-  '‐',
-  '‑',
-  '–',
-  '—',
-  '―',
-  '－',
-  '−',
-  'ｰ',
+  "",
+  "-",
+  "ー",
+  "‐",
+  "‑",
+  "–",
+  "—",
+  "―",
+  "－",
+  "−",
+  "ｰ",
 ]);
 
 /** 略称用の1項目を整形する（未入力なら空文字を返す） */
 const abbrPart = (value: string | null | undefined): string => {
-  const v = (value ?? '').replace(/\u3000/g, ' ').trim();
-  return ABBR_EMPTY_VALUES.has(v) ? '' : v;
+  const v = (value ?? "").replace(/\u3000/g, " ").trim();
+  return ABBR_EMPTY_VALUES.has(v) ? "" : v;
 };
 
 /**
@@ -116,21 +122,21 @@ export const buildProjectAbbr = (
     abbrPart(team),
     abbrPart(subTeam),
   ]
-    .filter((part) => part !== '')
-    .join('・');
+    .filter((part) => part !== "")
+    .join("・");
 
 /** 1ページの表示件数 */
 const PAGE_SIZE = 15;
 
 /** フォームの初期値（新規登録モード） */
 const EMPTY_FORM: ProjectFormValues = {
-  customer: '',
-  caseName: '',
-  team: '',
-  subTeam: '',
-  departmentId: '',
-  projectCode: '',
-  name: '',
+  customer: "",
+  caseName: "",
+  team: "",
+  subTeam: "",
+  departmentId: "",
+  projectCode: "",
+  name: "",
   // 既定値：「有効」はチェック済み、「非教育」は未チェックで表示する。
   // - validFlg=true   → 「有効」がチェック済みになる（= 有効）
   // - educationFlg は「非教育」チェックの反転値なので true（=教育）にすると未チェック
@@ -143,40 +149,41 @@ const EMPTY_FORM: ProjectFormValues = {
  * 略称は画面側で組み立てる（サーバーが古い値を返していても「-・-」を出さない）。
  */
 const toProjectFromApi = (p: ProjectApiInfo): Project => ({
-  projectId: p.projectId ?? '',
-  projectCode: p.projectCode ?? '',
-  customer: p.customer ?? '',
-  caseName: p.caseName ?? '',
-  team: p.team ?? '',
-  subTeam: p.subTeam ?? '',
+  projectId: p.projectId ?? "",
+  projectCode: p.projectCode ?? "",
+  customer: p.customer ?? "",
+  caseName: p.caseName ?? "",
+  team: p.team ?? "",
+  subTeam: p.subTeam ?? "",
   abbr: buildProjectAbbr(
-    p.customer ?? '',
-    p.caseName ?? '',
-    p.team ?? '',
-    p.subTeam ?? '',
+    p.customer ?? "",
+    p.caseName ?? "",
+    p.team ?? "",
+    p.subTeam ?? "",
   ),
-  departmentId: p.departmentId ?? '',
-  name: p.project_name ?? '',
+  departmentId: p.departmentId ?? "",
+  name: p.project_name ?? "",
   validFlg: p.validFlg ?? true,
   educationFlg: p.educationFlg ?? false,
 });
 
 /** 必須項目（入力順）。この3項目以外は任意入力 */
 const REQUIRED_FIELDS: [keyof ProjectFormValues, string][] = [
-  ['customer', '顧客'],
-  ['caseName', '案件'],
-  ['departmentId', '所属部門'],
+  ["customer", "顧客"],
+  ["caseName", "案件"],
+  ["departmentId", "所属部門"],
 ];
 
 /** 入力項目ごとの最大長（DB 定義に合わせる） */
-const FIELD_LIMITS: Partial<Record<keyof ProjectFormValues, [number, string]>> = {
-  customer: [100, '顧客'],
-  caseName: [100, '案件'],
-  team: [30, 'チーム'],
-  subTeam: [30, 'Subチーム'],
-  projectCode: [20, '項目ID'],
-  name: [100, 'Project名称'],
-};
+const FIELD_LIMITS: Partial<Record<keyof ProjectFormValues, [number, string]>> =
+  {
+    customer: [100, "顧客"],
+    caseName: [100, "案件"],
+    team: [30, "チーム"],
+    subTeam: [30, "Subチーム"],
+    projectCode: [20, "項目ID"],
+    name: [100, "Project名称"],
+  };
 
 /**
  * 1項目分の入力チェック（必須のみ）。
@@ -194,16 +201,16 @@ const validateField = (
   value: string | boolean,
   options: { required: boolean },
 ): string | undefined => {
-  if (typeof value !== 'string') return undefined;
+  if (typeof value !== "string") return undefined;
   // 必須チェック（登録・修正時のみ）
   if (options.required) {
     const required = REQUIRED_FIELDS.find(([k]) => k === key);
     if (required && !value.trim()) {
       const label = required[1];
       // 文言は messages.ts に集約する（入力＝W_KADOU_001 / 選択＝W_KADOU_002）
-      return key === 'departmentId'
-        ? t('W_KADOU_002', [label])
-        : t('W_KADOU_001', [label]);
+      return key === "departmentId"
+        ? t("W_KADOU_002", [label])
+        : t("W_KADOU_001", [label]);
     }
   }
 
@@ -225,13 +232,13 @@ const findFirstFormProblem = (
 ): string | null => {
   /** 画面の表示順（上→下 / 左→右） */
   const order: Array<keyof ProjectFormValues> = [
-    'customer',
-    'caseName',
-    'team',
-    'subTeam',
-    'name',
-    'departmentId',
-    'projectCode',
+    "customer",
+    "caseName",
+    "team",
+    "subTeam",
+    "name",
+    "departmentId",
+    "projectCode",
   ];
   for (const key of order) {
     const message = validateField(key, form[key], options);
@@ -260,7 +267,7 @@ const toApiRow = (row: ProjectImportRow) => ({
  * 比較時は前後空白のみ除去する（全角/半角・大文字/小文字は区別する）。
  * バックエンド（app/services/project.py の _unique_key）と同一規則に揃える。
  */
-const dupKey = (value: string): string => (value ?? '').trim();
+const dupKey = (value: string): string => (value ?? "").trim();
 
 /**
  * 一意キー (顧客 / 案件 / チーム / Subチーム) を組み立てる。
@@ -277,7 +284,7 @@ const uniqueKey = (
     dupKey(caseName),
     dupKey(team) || TEAM_EMPTY,
     dupKey(subTeam) || TEAM_EMPTY,
-  ].join('\u001f');
+  ].join("\u001f");
 
 /**
  * 一括読み込みの行が既存データと重複するか（行番号 → 理由）。
@@ -291,14 +298,12 @@ const detectDuplicateReasons = (
   existing: Project[],
 ): string[][] => {
   const keys = new Set(
-    existing.map((p) =>
-      uniqueKey(p.customer, p.caseName, p.team, p.subTeam),
-    ),
+    existing.map((p) => uniqueKey(p.customer, p.caseName, p.team, p.subTeam)),
   );
 
   return rows.map((row) => {
     const key = uniqueKey(row.customer, row.caseName, row.team, row.subTeam);
-    return keys.has(key) ? ['既存データと重複'] : [];
+    return keys.has(key) ? ["既存データと重複"] : [];
   });
 };
 
@@ -332,7 +337,7 @@ const detectFileDuplicates = (
 };
 /** 画面表示用のプロジェクト名（Project名称 → 略称 の順にフォールバック） */
 const projectLabel = (p: Project): string =>
-  p.name || p.abbr || '（名称未設定）';
+  p.name || p.abbr || "（名称未設定）";
 
 /**
  * 登録・修正・削除の完了メッセージ用ラベル。略称を優先する。
@@ -342,7 +347,7 @@ const projectLabel = (p: Project): string =>
 const projectAbbrLabel = (p: Project): string =>
   buildProjectAbbr(p.customer, p.caseName, p.team, p.subTeam) ||
   p.name ||
-  '（名称未設定）';
+  "（名称未設定）";
 
 /**
  * バックエンドが返した行警告（messageId + params）を表示用の文言へ変換する。
@@ -355,16 +360,16 @@ const formatWarningDetails = (
   result: { warningDetails?: ProjectImportWarning[] } | null | undefined,
 ): string[] =>
   (result?.warningDetails ?? []).map((w) => {
-    const line = w.line ? `${w.line}行目：` : '';
+    const line = w.line ? `${w.line}行目：` : "";
     return `${line}${t(w.messageId, w.params ?? [])}`;
   });
 
 /** ISO 8601 の週番号（月曜始まり・第1週は1/4を含む週）を求める */
 const getIsoWeek = (date: Dayjs): number => {
-  const d = date.startOf('day');
+  const d = date.startOf("day");
   // その週の木曜日（ISO では木曜日が属する年が「週の年」になる）
-  const thursday = d.add(3 - ((d.day() + 6) % 7), 'day');
-  const dayOfYear = thursday.diff(thursday.startOf('year'), 'day') + 1;
+  const thursday = d.add(3 - ((d.day() + 6) % 7), "day");
+  const dayOfYear = thursday.diff(thursday.startOf("year"), "day") + 1;
   return Math.floor((dayOfYear - 1) / 7) + 1;
 };
 
@@ -401,12 +406,13 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   // 一括読み込み：プレビュー（null = ダイアログ非表示）
   const [importRows, setImportRows] = useState<ProjectImportRow[] | null>(null);
   // 一括読み込み：ファイル名 / 読み取り元 / 取り込まなかった行の警告
-  const [importFileName, setImportFileName] = useState('');
-  const [importSource, setImportSource] = useState('');
+  const [importFileName, setImportFileName] = useState("");
+  const [importSource, setImportSource] = useState("");
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   // 一括読み込み：事前検証（dryRun）結果
-  const [importCheck, setImportCheck] =
-    useState<ProjectImportApiResult | null>(null);
+  const [importCheck, setImportCheck] = useState<ProjectImportApiResult | null>(
+    null,
+  );
   // 一括取り込みをバックエンドへ送信中フラグ
   const [submittingImport, setSubmittingImport] = useState(false);
 
@@ -436,7 +442,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const importUpdateLines = useMemo<Set<number>>(() => {
     if (!importRows) return new Set();
     if (importCheck?.aborted) return new Set();
-    const fromApi = importCheck?.updatedLines ?? importCheck?.fullDuplicateLines;
+    const fromApi =
+      importCheck?.updatedLines ?? importCheck?.fullDuplicateLines;
     if (fromApi && fromApi.length > 0) return new Set(fromApi);
     const detected = detectDuplicateReasons(importRows, projects);
     const lines = new Set<number>();
@@ -506,7 +513,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       if (importUpdateLines.has(lineNo)) return;
       if (importFileDuplicates.lines.has(lineNo)) return;
       problems.push(
-        `${row.line ? `${row.line}行目：` : ''}顧客「${row.customer}」案件「${
+        `${row.line ? `${row.line}行目：` : ""}顧客「${row.customer}」案件「${
           row.caseName
         }」の所属部門を特定できません（ファイルの値が部門マスタの部門名称と一致しません）`,
       );
@@ -517,14 +524,14 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         `ファイル内で同じプロジェクト（顧客・案件・チーム・Subチーム）が重複しています：${importFileDuplicates.groups
           .map(
             (g, i) =>
-              `グループ${i + 1}（${g.map((n) => `${n}行目`).join('・')}）`,
+              `グループ${i + 1}（${g.map((n) => `${n}行目`).join("・")}）`,
           )
-          .join(' / ')}`,
+          .join(" / ")}`,
       );
     } else if (importAborted) {
       problems.push(
         importCheck?.abortReason ??
-          'このファイルは取り込めません（ファイル内に同じプロジェクトの重複があります）',
+          "このファイルは取り込めません（ファイル内に同じプロジェクトの重複があります）",
       );
     }
 
@@ -599,13 +606,13 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const resolveImportDepartment = useCallback(
     (row: ProjectImportRow): ProjectImportRow => {
       const normalize = (v: string | undefined) =>
-        (v ?? '').replace(/[\s\u3000]/g, '').toLowerCase();
+        (v ?? "").replace(/[\s\u3000]/g, "").toLowerCase();
       const key = normalize(row.department);
 
       if (!key) {
         return {
           ...row,
-          department: '',
+          department: "",
           departmentId: undefined,
           departmentAutoMatched: false,
         };
@@ -637,7 +644,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       }
       return {
         ...row,
-        department: '',
+        department: "",
         departmentId: undefined,
         departmentAutoMatched: false,
       };
@@ -690,12 +697,12 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   /** 当週の週数（画面右上に表示） */
   const week = useMemo(() => {
     const today = dayjs();
-    const monday = today.subtract((today.day() + 6) % 7, 'day');
+    const monday = today.subtract((today.day() + 6) % 7, "day");
     return {
       no: getIsoWeek(today),
       year: today.year(),
       monday,
-      sunday: monday.add(6, 'day'),
+      sunday: monday.add(6, "day"),
     };
   }, []);
 
@@ -719,7 +726,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   ) => {
     let next = value;
     const limit = FIELD_LIMITS[key];
-    if (limit && typeof value === 'string' && value.length > limit[0]) {
+    if (limit && typeof value === "string" && value.length > limit[0]) {
       next = value.slice(0, limit[0]) as ProjectFormValues[K];
     }
     setForm((prev) => ({ ...prev, [key]: next }));
@@ -759,8 +766,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
      * 編集時は未入力（空文字）へ戻す。
      */
     const toFormTeam = (v: string | undefined | null) => {
-      const s = (v ?? '').trim();
-      return s === TEAM_EMPTY ? '' : s;
+      const s = (v ?? "").trim();
+      return s === TEAM_EMPTY ? "" : s;
     };
     setForm({
       customer: row.customer,
@@ -777,7 +784,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     // NOTE: scrollIntoView だとフォーム位置までしか戻らないため使わない。
     //       対象要素が画面内にあると何もしないなど挙動も環境依存になる。
     //       ページ全体をスクロールする要素（window / documentElement）を直接 0 にする。
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: "smooth" });
     document.documentElement.scrollTop = 0;
   }, []);
 
@@ -791,7 +798,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
           prev.filter((p) => p.projectId !== row.projectId),
         );
         setEditingKey((prev) => (prev === row.projectId ? null : prev));
-        message.success(t('I_KADOU_040', [projectAbbrLabel(row)]));
+        message.success(t("I_KADOU_040", [projectAbbrLabel(row)]));
+        clearForm();
       } catch (e) {
         // システムエラー（5xx / タイムアウト / ネットワーク断）は異常画面へ遷移させる
         if (notifySystemError(e)) return;
@@ -855,13 +863,13 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         setProjects((prev) =>
           prev.map((p) => (p.projectId === editingKey ? values : p)),
         );
-        message.success(t('I_KADOU_041', [projectAbbrLabel(values)]));
+        message.success(t("I_KADOU_041", [projectAbbrLabel(values)]));
       } else {
         // 新規登録（システム項目ID はサーバー側で採番）
         const created = await createProject(year, payload, operatorId);
         const values = toProjectFromApi(created);
         setProjects((prev) => [...prev, values]);
-        message.success(t('I_KADOU_042', [projectAbbrLabel(values)]));
+        message.success(t("I_KADOU_042", [projectAbbrLabel(values)]));
       }
       handleResetForm();
     } catch (e) {
@@ -890,10 +898,10 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         const detail =
           parsed.warnings.length > 0
             ? `（${parsed.warnings[0]}${
-                parsed.warnings.length > 1 ? LABELS.more : ''
+                parsed.warnings.length > 1 ? LABELS.more : ""
               }）`
-            : '';
-        message.error(t('E_KADOU_048', [file.name]) + detail);
+            : "";
+        message.error(t("E_KADOU_048", [file.name]) + detail);
         return;
       }
 
@@ -906,11 +914,10 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       const resolved = parsed.rows.map(resolveImportDepartment);
 
       // 事前検証（DB へは書き込まない）
-      const check = await importProjectRows(
-        year,
-        resolved.map(toApiRow),
-        { dryRun: true, opUser: operatorId },
-      );
+      const check = await importProjectRows(year, resolved.map(toApiRow), {
+        dryRun: true,
+        opUser: operatorId,
+      });
       setImportCheck(check);
       // NOTE: 行単位の不備はバックエンドが messageId + params で返す。
       //       文言は messages.ts から引く（画面と API で文言定義を共有する）。
@@ -947,8 +954,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     setImportRows(null);
     setImportCheck(null);
     setImportWarnings([]);
-    setImportFileName('');
-    setImportSource('');
+    setImportFileName("");
+    setImportSource("");
   };
 
   /**
@@ -968,16 +975,16 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       Modal.warning({
         title: LABELS.importFormatErrorTitle,
         width: 620,
-        okText: '閉じる',
+        okText: "閉じる",
         content: (
-          <Space direction='vertical' style={{ width: '100%' }}>
+          <Space direction="vertical" style={{ width: "100%" }}>
             <Text>{LABELS.importFormatErrorLead}</Text>
             <ul
               style={{
                 margin: 0,
                 paddingLeft: 18,
                 maxHeight: 260,
-                overflow: 'auto',
+                overflow: "auto",
               }}
             >
               {importProblems.map((p) => (
@@ -990,11 +997,11 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       return;
     }
     if (importAborted) {
-      message.error(t('W_KADOU_010'));
+      message.error(t("W_KADOU_010"));
       return;
     }
     if (importCounts.willAdd === 0 && importCounts.updated === 0) {
-      message.info(t('W_KADOU_011'));
+      message.info(t("W_KADOU_011"));
       return;
     }
     setSubmittingImport(true);
@@ -1007,30 +1014,30 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       await reloadProjects();
 
       Modal.success({
-        title: '一括読み込みが完了しました',
-        okText: '閉じる',
+        title: "一括読み込みが完了しました",
+        okText: "閉じる",
         content: (
-          <Space size='large' wrap>
+          <Space size="large" wrap>
             <Text>
-              新規{' '}
-              <Text strong style={{ color: '#389e0d' }}>
+              新規{" "}
+              <Text strong style={{ color: "#389e0d" }}>
                 {result.added}
-              </Text>{' '}
+              </Text>{" "}
               件
             </Text>
             <Text>
-              更新{' '}
-              <Text strong style={{ color: '#d48806' }}>
+              更新{" "}
+              <Text strong style={{ color: "#d48806" }}>
                 {result.updated ?? 0}
-              </Text>{' '}
+              </Text>{" "}
               件
             </Text>
             {result.skipped > 0 && (
               <Text>
-                スキップ{' '}
-                <Text strong style={{ color: '#cf1322' }}>
+                スキップ{" "}
+                <Text strong style={{ color: "#cf1322" }}>
                   {result.skipped}
-                </Text>{' '}
+                </Text>{" "}
                 件
               </Text>
             )}
@@ -1041,10 +1048,10 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       const warnings = [...importWarnings, ...formatWarningDetails(result)];
       if (warnings.length > 0) {
         message.warning(
-          t('I_KADOU_047', [
+          t("I_KADOU_047", [
             warnings.length,
             warnings[0],
-            warnings.length > 1 ? LABELS.more : '',
+            warnings.length > 1 ? LABELS.more : "",
           ]),
         );
       }
@@ -1063,52 +1070,44 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const columns: TableColumnsType<Project> = useMemo(
     () => [
       {
-        title: '顧客',
-        dataIndex: 'customer',
-        key: 'customer',
+        title: "顧客",
+        dataIndex: "customer",
+        key: "customer",
         width: 140,
       },
       {
-        title: '案件',
-        dataIndex: 'caseName',
-        key: 'caseName',
+        title: "案件",
+        dataIndex: "caseName",
+        key: "caseName",
         width: 140,
       },
       {
-        title: 'チーム',
-        dataIndex: 'team',
-        key: 'team',
+        title: "チーム",
+        dataIndex: "team",
+        key: "team",
         width: 100,
         // NOTE: DB では空欄を半角 '-' で保持しているため、
         //       画面では他の未設定項目と同じ全角 '－' で表示する。
         render: (v: string) =>
-          v && v.trim() !== TEAM_EMPTY ? (
-            v
-          ) : (
-            <Text type='secondary'>－</Text>
-          ),
+          v && v.trim() !== TEAM_EMPTY ? v : <Text type="secondary">－</Text>,
       },
       {
-        title: 'Subチーム',
-        dataIndex: 'subTeam',
-        key: 'subTeam',
+        title: "Subチーム",
+        dataIndex: "subTeam",
+        key: "subTeam",
         width: 110,
         render: (v: string) =>
-          v && v.trim() !== TEAM_EMPTY ? (
-            v
-          ) : (
-            <Text type='secondary'>－</Text>
-          ),
+          v && v.trim() !== TEAM_EMPTY ? v : <Text type="secondary">－</Text>,
       },
       {
-        title: '略称',
-        dataIndex: 'abbr',
-        key: 'abbr',
+        title: "略称",
+        dataIndex: "abbr",
+        key: "abbr",
         width: 240,
         // NOTE: サーバーが返す abbr に依存せず、画面の行データから毎回組み立てる。
         //       （古い略称が DB/キャッシュに残っていても「顧客・案件・-・-」を出さない）
         render: (_v: string, row: Project) => (
-          <span className='project-abbr'>
+          <span className="project-abbr">
             {buildProjectAbbr(
               row.customer,
               row.caseName,
@@ -1119,101 +1118,101 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         ),
       },
       {
-        title: '所属部門',
-        dataIndex: 'departmentId',
-        key: 'departmentId',
+        title: "所属部門",
+        dataIndex: "departmentId",
+        key: "departmentId",
         width: 140,
         // 一覧は部門マスタ（jn_department_master）の「部門名称（department_name）」を表示する
         render: (v: string) => {
-          if (!v) return <Text type='secondary'>－</Text>;
+          if (!v) return <Text type="secondary">－</Text>;
           const found = findDepartment(deptMaster, v);
           // 部門マスタに無い値（旧データなど）は赤字で示して修正を促す
-          if (!found) return <Text type='danger'>{v}</Text>;
+          if (!found) return <Text type="danger">{v}</Text>;
           // 部門名称が未設定の場合は空欄に見えるため「－」を表示する
-          return found.name ? found.name : <Text type='secondary'>－</Text>;
+          return found.name ? found.name : <Text type="secondary">－</Text>;
         },
       },
       {
         // 有効稼働（DB: valid_flg / '1' = 有効, '0' = 無効）
-        title: '有効稼働',
-        dataIndex: 'validFlg',
-        key: 'validFlg',
+        title: "有効稼働",
+        dataIndex: "validFlg",
+        key: "validFlg",
         width: 110,
         filters: [
-          { text: '有効', value: 'valid' },
-          { text: '無効', value: 'invalid' },
+          { text: "有効", value: "valid" },
+          { text: "無効", value: "invalid" },
         ],
         filterMultiple: false,
         filteredValue: validFilter.length > 0 ? validFilter : null,
-        onFilter: (value, row) => (value === 'valid') === row.validFlg,
+        onFilter: (value, row) => (value === "valid") === row.validFlg,
         // 一覧は文字のみ（チェックボックスはフォームで入力する）
-        render: (v: boolean) => (v ? '有効' : '無効'),
+        render: (v: boolean) => (v ? "有効" : "無効"),
       },
       {
         // 教育かどうか（DB: education_flg / '1' = 教育, '0' = 非教育）
-        title: '教育かどうか',
-        dataIndex: 'educationFlg',
-        key: 'educationFlg',
+        title: "教育かどうか",
+        dataIndex: "educationFlg",
+        key: "educationFlg",
         width: 150,
         filters: [
-          { text: '教育', value: 'edu' },
-          { text: '非教育', value: 'non-edu' },
+          { text: "教育", value: "edu" },
+          { text: "非教育", value: "non-edu" },
         ],
         filterMultiple: false,
         filteredValue: educationFilter.length > 0 ? educationFilter : null,
-        onFilter: (value, row) => (value === 'edu') === row.educationFlg,
-        render: (v: boolean) => (v ? '教育' : '非教育'),
+        onFilter: (value, row) => (value === "edu") === row.educationFlg,
+        render: (v: boolean) => (v ? "教育" : "非教育"),
       },
       {
-        title: '項目ID',
-        dataIndex: 'projectCode',
-        key: 'projectCode',
+        title: "項目ID",
+        dataIndex: "projectCode",
+        key: "projectCode",
         width: 120,
-        render: (v: string) => v || <Text type='secondary'>－</Text>,
+        render: (v: string) => v || <Text type="secondary">－</Text>,
       },
       {
-        title: 'Project名称',
-        dataIndex: 'name',
-        key: 'name',
+        title: "Project名称",
+        dataIndex: "name",
+        key: "name",
         width: 170,
-        render: (v: string) => v || <Text type='secondary'>－</Text>,
+        render: (v: string) => v || <Text type="secondary">－</Text>,
       },
       {
         // 主キー（システム採番）。一覧の最右に表示する
-        title: 'システム項目ID',
-        dataIndex: 'projectId',
-        key: 'projectId',
+        title: "システム項目ID",
+        dataIndex: "projectId",
+        key: "projectId",
         width: 140,
-        fixed: 'right',
+        fixed: "right",
         // DB の sys_project_id（INT）を「pj-00000」の形式で表示する（5桁ゼロ埋め）
         render: (v: string) =>
-          v ? `pj-${v.padStart(5, '0')}` : <Text type='secondary'>－</Text>,
+          v ? `pj-${v.padStart(5, "0")}` : <Text type="secondary">－</Text>,
       },
       {
-        title: '操作',
-        key: 'action',
+        title: "操作",
+        key: "action",
         width: 150,
-        fixed: 'right',
-        align: 'center',
+        fixed: "right",
+        align: "center",
         render: (_, row) => (
           <Space size={0}>
             <Button
-              type='link'
-              size='small'
+              type="link"
+              size="small"
               icon={<EditOutlined />}
               onClick={() => handleEdit(row)}
             >
               修正
             </Button>
             <Popconfirm
-              title='削除の確認'
+              title="削除の確認"
               description={`「${projectLabel(row)}」を削除しますか？`}
-              okText='削除'
-              cancelText='キャンセル'
+              okText="削除"
+              cancelText="キャンセル"
               okButtonProps={{ danger: true }}
               onConfirm={() => handleDelete(row)}
             >
-              <Button type='text' danger size='small' icon={<DeleteOutlined />}>
+              <Button type="text" danger size="small" icon={<DeleteOutlined />}>
                 削除
               </Button>
             </Popconfirm>
@@ -1225,22 +1224,25 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   );
 
   return (
-    <div className='screen-page'>
+    <div className="screen-page">
       {/* 画面ヘッダー */}
-      <div className='screen-header'>
+      <div className="screen-header">
         <div>
           <Title level={4} style={{ margin: 0 }}>
             {year}年度　プロジェクト管理
           </Title>
-          <Text type='secondary'>
-            プロジェクト（顧客・案件・チーム・Subチーム・所属部門・項目ID・Project名称）を管理します。必須は 顧客 / 案件 / 所属部門 の 3 項目で、略称 は「顧客の1文字目・案件・チーム・Subチーム」で自動生成されます。有効稼働・教育かどうかは済南稼働統計の集計にだけ影響します（既定：有効 / 非教育）。右上の「一括読み込む」から Excel / CSV を取り込めます。
+          <Text type="secondary">
+            プロジェクト（顧客・案件・チーム・Subチーム・所属部門・項目ID・Project名称）を管理します。必須は
+            顧客 / 案件 / 所属部門 の 3 項目で、略称
+            は「顧客の1文字目・案件・チーム・Subチーム」で自動生成されます。有効稼働・教育かどうかは済南稼働統計の集計にだけ影響します（既定：有効
+            / 非教育）。右上の「一括読み込む」から Excel / CSV を取り込めます。
           </Text>
         </div>
       </div>
 
       {/* プロジェクト情報（Excel / CSV）の一括読み込み（タイトルの下） */}
-      <div className='project-header-side'>
-        <Space size={8} wrap align='center'>
+      <div className="project-header-side">
+        <Space size={8} wrap align="center">
           <Text strong>プロジェクト情報</Text>
           <Upload
             accept={PROJECT_IMPORT_ACCEPT}
@@ -1254,7 +1256,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
             }}
           >
             <Button
-              type='primary'
+              type="primary"
               icon={<UploadOutlined />}
               loading={importing}
             >
@@ -1262,102 +1264,104 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
             </Button>
           </Upload>
         </Space>
-        <Text type='secondary' className='project-import-hint'>
+        <Text type="secondary" className="project-import-hint">
           {PROJECT_IMPORT_FORMAT_HINT}
         </Text>
       </div>
 
       <div ref={formRef}>
         {/* 新規登録 / 修正フォーム（右側に当週の週数） */}
-        <div className='project-form-row'>
+        <div className="project-form-row">
           <Card
-            title={isEditing ? 'プロジェクトの修正' : 'プロジェクトの新規登録'}
-            className='screen-card project-form-card'
-            extra={isEditing ? <Tag color='blue'>修正中：{abbr}</Tag> : undefined}
+            title={isEditing ? "プロジェクトの修正" : "プロジェクトの新規登録"}
+            className="screen-card project-form-card"
+            extra={
+              isEditing ? <Tag color="blue">修正中：{abbr}</Tag> : undefined
+            }
           >
-            <div className='project-form-grid'>
+            <div className="project-form-grid">
               <div>
-                <div className='form-label'>顧客（必須）</div>
+                <div className="form-label">顧客（必須）</div>
                 <Input
-                  placeholder='例：桜井商事'
+                  placeholder="例：桜井商事"
                   value={form.customer}
                   maxLength={FIELD_LIMITS.customer?.[0]}
-                  onChange={(e) => setField('customer', e.target.value)}
+                  onChange={(e) => setField("customer", e.target.value)}
                 />
               </div>
               <div>
-                <div className='form-label'>案件（必須）</div>
+                <div className="form-label">案件（必須）</div>
                 <Input
-                  placeholder='例：基幹刷新'
+                  placeholder="例：基幹刷新"
                   value={form.caseName}
                   maxLength={FIELD_LIMITS.caseName?.[0]}
-                  onChange={(e) => setField('caseName', e.target.value)}
+                  onChange={(e) => setField("caseName", e.target.value)}
                 />
               </div>
               {/* チーム / Subチーム は隣接して各半分の幅で表示する */}
-              <div className='project-field-pair'>
+              <div className="project-field-pair">
                 <div>
-                  <div className='form-label'>チーム（任意）</div>
+                  <div className="form-label">チーム（任意）</div>
                   <Input
-                    placeholder='例：第一'
+                    placeholder="例：第一"
                     value={form.team}
                     maxLength={FIELD_LIMITS.team?.[0]}
-                    onChange={(e) => setField('team', e.target.value)}
+                    onChange={(e) => setField("team", e.target.value)}
                   />
                 </div>
                 <div>
-                  <div className='form-label'>Subチーム（任意）</div>
+                  <div className="form-label">Subチーム（任意）</div>
                   <Input
-                    placeholder='例：A'
+                    placeholder="例：A"
                     value={form.subTeam}
                     maxLength={FIELD_LIMITS.subTeam?.[0]}
-                    onChange={(e) => setField('subTeam', e.target.value)}
+                    onChange={(e) => setField("subTeam", e.target.value)}
                   />
                 </div>
               </div>
               <div>
-                <div className='form-label'>Project名称（任意）</div>
+                <div className="form-label">Project名称（任意）</div>
                 <Input
-                  placeholder='例：次期基幹システム'
+                  placeholder="例：次期基幹システム"
                   value={form.name}
                   maxLength={FIELD_LIMITS.name?.[0]}
-                  onChange={(e) => setField('name', e.target.value)}
+                  onChange={(e) => setField("name", e.target.value)}
                 />
               </div>
-              <div className='project-field-abbr'>
-                <div className='form-label'>略称（自動生成・編集不可）</div>
+              <div className="project-field-abbr">
+                <div className="form-label">略称（自動生成・編集不可）</div>
                 <Input
                   value={abbr}
                   readOnly
                   disabled
-                  placeholder='顧客・案件・チーム・Subチーム から自動生成'
+                  placeholder="顧客・案件・チーム・Subチーム から自動生成"
                 />
               </div>
-              <div className='project-field-dept'>
-                <div className='form-label'>所属部門（必須）</div>
-                  {/*
+              <div className="project-field-dept">
+                <div className="form-label">所属部門（必須）</div>
+                {/*
                     選択肢は部門名称を表示し、内部値は部門番号を保持する。
                     必須エラーは送信時に彈窗で出す（入力欄の下には出さない）。
                   */}
-                  <Select
-                    value={form.departmentId || undefined}
-                    placeholder={
-                      loadingDepartments ? '部門を読み込み中...' : '部門を選択'
-                    }
-                    loading={loadingDepartments}
-                    showSearch
-                    optionFilterProp='label'
-                    notFoundContent={
-                      loadingDepartments
-                        ? '読み込み中...'
-                        : '部門が登録されていません'
-                    }
-                    onChange={(v: string) => setField('departmentId', v)}
-                    options={departmentOptions}
-                    // ドロップダウンの表示件数を 5 件に固定（1 件 = 32px）
-                    listHeight={160}
-                    style={{ width: '100%' }}
-                  />
+                <Select
+                  value={form.departmentId || undefined}
+                  placeholder={
+                    loadingDepartments ? "部門を読み込み中..." : "部門を選択"
+                  }
+                  loading={loadingDepartments}
+                  showSearch
+                  optionFilterProp="label"
+                  notFoundContent={
+                    loadingDepartments
+                      ? "読み込み中..."
+                      : "部門が登録されていません"
+                  }
+                  onChange={(v: string) => setField("departmentId", v)}
+                  options={departmentOptions}
+                  // ドロップダウンの表示件数を 5 件に固定（1 件 = 32px）
+                  listHeight={160}
+                  style={{ width: "100%" }}
+                />
                 {/*
                   既存データの部門番号が部門マスタに無い場合、
                   選択肢に無いため空表示になる。修正を促すメッセージを出す。
@@ -1368,11 +1372,12 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   !loadingDepartments &&
                   !departmentNameOfId(form.departmentId) && (
                     <Text
-                      type='danger'
-                      className='project-field-dept-error'
+                      type="danger"
+                      className="project-field-dept-error"
                       style={{ fontSize: 12 }}
                     >
-                      登録済みの所属部門ID「{form.departmentId}」が部門マスタにありません。選択し直してください。
+                      登録済みの所属部門ID「{form.departmentId}
+                      」が部門マスタにありません。選択し直してください。
                     </Text>
                   )}
               </div>
@@ -1380,38 +1385,38 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                 項目ID / 有効稼働 / 教育かどうか は 2 行目にまとめて表示する。
                 （1 行目の 顧客・案件・チーム・Subチーム・Project名称・略称・所属部門 の下）
               */}
-              <div className='project-field-row2'>
-                <div className='project-field-code'>
-                  <div className='form-label'>項目ID（任意）</div>
+              <div className="project-field-row2">
+                <div className="project-field-code">
+                  <div className="form-label">項目ID（任意）</div>
                   <Input
-                    placeholder='例：PRJ-0006'
+                    placeholder="例：PRJ-0006"
                     value={form.projectCode}
                     maxLength={FIELD_LIMITS.projectCode?.[0]}
-                    onChange={(e) => setField('projectCode', e.target.value)}
+                    onChange={(e) => setField("projectCode", e.target.value)}
                   />
                 </div>
                 {/* 有効稼働 / 教育かどうか は隣接して各半分の幅で表示する */}
-                <div className='project-field-pair'>
+                <div className="project-field-pair">
                   <div>
-                    <div className='form-label'>有効稼働</div>
+                    <div className="form-label">有効稼働</div>
                     {/* NOTE: チェックボックスの文言は状態で変えず固定にする。
                         選択状態はチェックの有無で表す（オン=有効 / オフ=無効）。 */}
                     <Checkbox
                       checked={form.validFlg}
-                      onChange={(e) => setField('validFlg', e.target.checked)}
+                      onChange={(e) => setField("validFlg", e.target.checked)}
                     >
                       有効
                     </Checkbox>
                   </div>
                   <div>
-                    <div className='form-label'>教育かどうか</div>
+                    <div className="form-label">教育かどうか</div>
                     {/* NOTE: 文言は「非教育」で固定。チェック ON = 非教育、OFF = 教育。
                         DB の education_flg は「教育かどうか」を持つ（'1'=教育）ため、
                         チェック状態とは真偽が反転する。ここで反転して整合させる。 */}
                     <Checkbox
                       checked={!form.educationFlg}
                       onChange={(e) =>
-                        setField('educationFlg', !e.target.checked)
+                        setField("educationFlg", !e.target.checked)
                       }
                     >
                       非教育
@@ -1423,29 +1428,29 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
 
             <Space wrap style={{ marginTop: 16 }}>
               <Button
-                type='primary'
+                type="primary"
                 icon={isEditing ? <CheckOutlined /> : <PlusOutlined />}
                 loading={saving}
                 onClick={() => void handleSubmit()}
               >
-                {isEditing ? '修正する' : '登録する'}
+                {isEditing ? "修正する" : "登録する"}
               </Button>
               {isEditing && <Button onClick={cancelEdit}>キャンセル</Button>}
-              <Button type='text' onClick={clearForm}>
+              <Button type="text" onClick={clearForm}>
                 クリア
               </Button>
             </Space>
           </Card>
 
           {/* 当週の週数（フォームと同じ行に表示） */}
-          <Card size='small' className='project-week-card'>
-            <div className='project-week'>
-              <Text type='secondary'>当週の週数</Text>
-              <div className='project-week-value'>
+          <Card size="small" className="project-week-card">
+            <div className="project-week">
+              <Text type="secondary">当週の週数</Text>
+              <div className="project-week-value">
                 {week.year}年 第{week.no}週
               </div>
-              <Text type='secondary'>
-                {week.monday.format('M/D')} 〜 {week.sunday.format('M/D')}
+              <Text type="secondary">
+                {week.monday.format("M/D")} 〜 {week.sunday.format("M/D")}
               </Text>
             </div>
           </Card>
@@ -1454,23 +1459,23 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
 
       {/* 一覧（1ページ15件） */}
       <Card
-        title='プロジェクト一覧'
-        className='screen-card project-list-card'
+        title="プロジェクト一覧"
+        className="screen-card project-list-card"
         style={{ marginTop: 12 }}
         extra={
-          <Text type='secondary'>
+          <Text type="secondary">
             全 {projects.length} 件（1ページ {PAGE_SIZE} 件）
           </Text>
         }
       >
         <Table<Project>
-          rowKey='projectId'
-          size='small'
+          rowKey="projectId"
+          size="small"
           loading={loading}
           columns={columns}
           dataSource={projects}
           rowClassName={(row) =>
-            row.projectId === editingKey ? 'project-row-editing' : ''
+            row.projectId === editingKey ? "project-row-editing" : ""
           }
           // 列ヘッダーフィルタ（有効稼働 / 教育かどうか）→ 絞り込み条件へ反映する
           onChange={(_pagination, filters) => {
@@ -1489,7 +1494,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
           pagination={{
             pageSize: PAGE_SIZE,
             showSizeChanger: false,
-            size: 'small',
+            size: "small",
           }}
         />
       </Card>
@@ -1497,9 +1502,9 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
       <Modal
         open={importRows !== null}
-        title='プロジェクト情報の一括読み込み'
-        okText='取り込む'
-        cancelText='中止'
+        title="プロジェクト情報の一括読み込み"
+        okText="取り込む"
+        cancelText="中止"
         confirmLoading={submittingImport}
         okButtonProps={{ disabled: importProblems.length > 0 }}
         onOk={() => void handleImportConfirm()}
@@ -1507,49 +1512,49 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         width={560}
       >
         {importRows && (
-          <Space direction='vertical' style={{ width: '100%' }} size='middle'>
-            <Text type='secondary'>
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <Text type="secondary">
               {importFileName}（{importSource}）
             </Text>
-            <Space size='large' wrap>
+            <Space size="large" wrap>
               <Text>
                 総件数 <Text strong>{importRows.length}</Text> 件
               </Text>
               <Text>
-                新規予定{' '}
-                <Text strong style={{ color: '#389e0d' }}>
+                新規予定{" "}
+                <Text strong style={{ color: "#389e0d" }}>
                   {importCounts.willAdd}
-                </Text>{' '}
+                </Text>{" "}
                 件
               </Text>
               <Text>
-                更新予定{' '}
-                <Text strong style={{ color: '#d48806' }}>
+                更新予定{" "}
+                <Text strong style={{ color: "#d48806" }}>
                   {importCounts.updated}
-                </Text>{' '}
+                </Text>{" "}
                 件
               </Text>
             </Space>
 
             {importProblems.length > 0 ? (
               <Alert
-                type='error'
+                type="error"
                 showIcon
                 message={`取り込めない内容が ${importProblems.length} 件あります`}
                 description={
-                  <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                  <div style={{ maxHeight: 300, overflow: "auto" }}>
                     <ul style={{ margin: 0, paddingLeft: 18 }}>
                       {importProblems.map((p) => (
                         <li key={p}>{p}</li>
                       ))}
                     </ul>
                     <Text
-                      type='danger'
+                      type="danger"
                       style={{
-                        display: 'block',
+                        display: "block",
                         marginTop: 8,
                         paddingTop: 8,
-                        borderTop: '1px solid #f0f0f0',
+                        borderTop: "1px solid #f0f0f0",
                         fontSize: 12,
                       }}
                     >
@@ -1560,9 +1565,9 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
               />
             ) : (
               <Alert
-                type='info'
+                type="info"
                 showIcon
-                message='取り込み可能です'
+                message="取り込み可能です"
                 description={
                   importCounts.updated > 0
                     ? `顧客・案件・チーム・Subチームが既に登録されている行（${importCounts.updated} 件）は更新し、残りの ${importCounts.willAdd} 件は新規追加します。中止した場合は 1 件も反映されません。`

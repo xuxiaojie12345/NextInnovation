@@ -33,12 +33,10 @@ def add_user(
 
     追加ロジック（存在検索による重複 409 / INSERT）は services 層で行う。
     """
-    return User(
-        **create_user(
-            db,
-            payload.model_dump(),
-            (x_user_id or "").strip() or None,
-        )
+    return create_user(
+        db,
+        payload.model_dump(),
+        (x_user_id or "").strip() or None,
     )
 
 
@@ -50,13 +48,11 @@ def edit_user(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ):
     """ユーザー管理画面：ユーザーを更新して更新後のユーザーを返す。"""
-    return User(
-        **update_user(
-            db,
-            userId,
-            payload.model_dump(),
-            (x_user_id or "").strip() or None,
-        )
+    return update_user(
+        db,
+        userId,
+        payload.model_dump(),
+        (x_user_id or "").strip() or None,
     )
 
 

@@ -1,5 +1,6 @@
 from app.core.errors import BusinessException
 from app.db.sql_Init import load_sql
+from app.schemas.user import User
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -19,25 +20,25 @@ def _role_label(kubun: str) -> str:
     return _YAKUSHOKU_LABELS.get(kubun, "部長")
 
 
-def _row_to_user(r) -> dict:
-    return {
-        "userId": r["user_id"],
-        "name": r["shimei"],
-        "role": r["yakushoku_kubun"],
-        "roleLabel": _role_label(r["yakushoku_kubun"]),
-        "departmentId": r["department_id"] or None,
-        "password": r["password"],
-    }
+def _row_to_user(r) -> User:
+    return User(
+        userId=r["user_id"],
+        name=r["shimei"],
+        role=r["yakushoku_kubun"],
+        roleLabel=_role_label(r["yakushoku_kubun"]),
+        departmentId=r["department_id"] or None,
+        password=r["password"],
+    )
 
 
 # ユーザー一覧を返す。
-def list_users(db: Session) -> list[dict]:
+def list_users(db: Session) -> list[User]:
     rows = db.execute(text(load_sql("user.sql", "list"))).mappings().all()
     return [_row_to_user(r) for r in rows]
 
 
 # ユーザーを追加し、作成したユーザーを返す。
-def create_user(db: Session, data: dict, op_user: str = _DEFAULT_OP_USER) -> dict | None:
+def create_user(db: Session, data: dict, op_user: str | None = _DEFAULT_OP_USER) -> User | None:
     if _get_user(db, data["userId"]) is not None:
         raise BusinessException(
             status_code=409,
@@ -62,7 +63,7 @@ def create_user(db: Session, data: dict, op_user: str = _DEFAULT_OP_USER) -> dic
 
 
 # ユーザーを更新して更新後のユーザーを返す。
-def update_user(db: Session, user_id: str, data: dict, op_user: str = _DEFAULT_OP_USER) -> dict | None:
+def update_user(db: Session, user_id: str, data: dict, op_user: str | None = _DEFAULT_OP_USER) -> User | None:
     conn = db.connection()
     res = conn.execute(
         text(load_sql("user.sql", "update")),
@@ -91,7 +92,7 @@ def delete_user(db: Session, user_id: str) -> None:
 
 
 # ユーザー単件を取得する
-def _get_user(db: Session, user_id: str) -> dict | None:
+def _get_user(db: Session, user_id: str) -> User | None:
     row = db.execute(text(load_sql("user.sql", "get")), {"user_id": user_id}).mappings().first()
     if row is None:
         return None
