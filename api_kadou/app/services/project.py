@@ -590,7 +590,7 @@ def import_projects(
     # --- 4) 既存データの更新 ---
     for row, sys_project_id, department_id in to_update:
         db.execute(
-            text(load_sql("project/project_import_update.sql")),
+            text(load_sql("project.sql", "project_import_update")),
             {
                 "year_id": year_id,
                 "sys_project_id": sys_project_id,
