@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
+from app.core.commonUtils import _current_personnel, _personnel_rows, _pick_current_row, _row_to_personnel
 from app.core.errors import BusinessException
-from app.db.commonUtils import _current_personnel, _personnel_rows, _pick_current_row, _row_to_personnel
 from app.db.sql_Init import load_sql
 from app.schemas.commonUtils import PersonnelDto
 from app.schemas.workStatus import (

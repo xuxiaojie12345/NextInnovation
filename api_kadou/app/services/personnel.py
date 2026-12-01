@@ -1,6 +1,6 @@
 from app.core.audit import normalize_op_user, system_now
+from app.core.commonUtils import _current_personnel, _personnel_rows
 from app.core.errors import BusinessException
-from app.db.commonUtils import _current_personnel, _personnel_rows
 from app.db.sql_Init import load_sql
 from app.schemas.commonUtils import PersonnelDto
 from app.schemas.personnel import (
