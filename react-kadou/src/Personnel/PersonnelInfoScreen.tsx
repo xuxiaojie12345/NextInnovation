@@ -181,6 +181,11 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   /** verifiedNo の社員番号が DB に存在したか（true: 更新／削除が可能） */
   const [verifiedExists, setVerifiedExists] = useState(false);
   /**
+   * 所属のロック状態。
+   * 検索で DB に存在した要員は所属を変更できない（社員番号を変更すると解除する）。
+   */
+  const [deptLocked, setDeptLocked] = useState(false);
+  /**
    * 検索（または保存）時点の入力内容のスナップショット。
    * 「更新する」を押したときに変更があったかを判定するために使う。
    * null = 未検索（比較対象なし）
@@ -325,6 +330,13 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       if (v.trim() !== verifiedNo) {
         setVerifiedNo('');
         setVerifiedExists(false);
+        // 社員番号が変わったら、前の社員の情報を残さないよう入力項目をクリアする
+        setRole('');
+        setName('');
+        setDeptId(undefined);
+        // 所属は再入力できるよう活性に戻す
+        setDeptLocked(false);
+        setOriginal(null);
       }
     });
   };
@@ -414,6 +426,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setRole('');
     setName('');
     setDeptId(undefined);
+    setDeptLocked(false);
     setVerifiedNo('');
     setVerifiedExists(false);
     setOriginal(null);
@@ -497,6 +510,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 検索で DB に存在したことを記録する（ボタンが「更新する」＋削除表示になる）
       setVerifiedNo(no);
       setVerifiedExists(true);
+      // 検索で存在が確認できたので所属は非活性（変更不可）にする
+      setDeptLocked(true);
       // 検索成功時は、入力欄の値が DB の値に置き換わっている。
       // 注意：検索は入力チェック（形式）だけを行い、必須チェックは保存時に弾窗で出す。
       // 変更あり判定用に、検索時点の値をスナップショットしておく
@@ -509,13 +524,30 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     } catch (e) {
       if (e instanceof PersonnelNotFoundError) {
         // 該当なし（404）→ 確認ダイアログは表示せず、メッセージだけを出す。
-        // 入力内容はそのまま維持する（検索済み状態にもしない）。
-        message.warning(t('I_KADOU_031', [no]));
+        // 所属は DB に存在しない社員の値なので解除し、新規登録できる状態にする
+        // （ボタンは「保存する」になる）。
+        Modal.confirm({
+            title: '社員番号が存在しません',
+            content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
+            okText: '追加する',
+            cancelText: 'キャンセル',
+            onOk: () => {
+                setVerifiedNo('');
+                setVerifiedExists(false);
+                setDeptLocked(false);
+                setDeptId(undefined);
+                setOriginal(null);
+                message.info(
+                   `社員番号「${no}」を新規追加します。役割・名前・所属を入力してください。`,
+                );
+            },
+        })
         return;
       }
       // DB 接続不可などのシステムエラー → 「未登録」と誤表示せず、エラーを明示する
       setVerifiedNo('');
       setVerifiedExists(false);
+      setDeptLocked(false);
       setOriginal(null);
       if (!notifySystemError(e)) {
         message.error(apiErrorMessage(e, t('E_KADOU_041')));
@@ -563,6 +595,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       setEmployeeNo(no);
       setVerifiedNo(no);
       setVerifiedExists(true);
+      // 登録済みになったため所属は非活性にする（変更は稼働表の「異動」で行う）
+      setDeptLocked(true);
       // 保存後の値を新しい基準値にする（次回の「変更なし」判定用）
       setOriginal({
         name: name.trim(),
@@ -637,6 +671,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         // 入力内容を DB の値に揃えて「検索済み」状態に戻す
         setVerifiedNo(no);
         setVerifiedExists(true);
+        // DB に存在する要員は所属を変更できない
+        setDeptLocked(true);
         setOriginal({
           name: (existing.name ?? '').trim(),
           role: (existing.role ?? '').trim() || '要員',
@@ -666,6 +702,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
           // DB の状態を検証結果として確定させる
           setVerifiedNo(no);
           setVerifiedExists(true);
+          setDeptLocked(true);
           // 入力中の所属が未選択なら、DB の所属を引き継ぐ
           if (!deptId && existing?.department) {
             const dept = deptIdByName.get(existing.department);
@@ -678,6 +715,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         onCancel: () => {
           setVerifiedNo('');
           setVerifiedExists(false);
+          setDeptLocked(false);
           setOriginal(null);
           setSaving(false);
         },
@@ -695,6 +733,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       message.error(t('I_KADOU_006', [no]));
       setVerifiedNo('');
       setVerifiedExists(false);
+      setDeptLocked(false);
       setOriginal(null);
       return;
     }
@@ -977,8 +1016,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
             {year}年度　要員情報
           </Title>
           <Text type='secondary'>
-            社員番号を入力すると、該当する要員の 役割・名前・所属
-            を表示します。すべての項目は編集でき、存在しない社員番号は確認のうえで新規追加できます。
+            社員番号を入力すると、該当する要員の 役割・名前・所属 を表示します。
+            役割・名前は編集できますが、所属は新規登録時のみ選択でき、 変更は稼働表の「異動」で行います。
+            存在しない社員番号は確認のうえで新規追加できます。
           </Text>
         </div>
       </div>
@@ -1064,8 +1104,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
           <div>
             <div className='form-label'>所属（必須）</div>
             {/*
-              新規追加時のみ選択可。検索で DB に存在した要員（isExisting）は
+              検索（または社員番号変更時の自動検索）で DB に存在した要員は
               所属の変更を禁止してグレーアウトする。
+              DB に存在しない社員番号の場合は、新規登録のため選択できる。
             */}
             <Select
               placeholder={loadingDepartments ? '所属を読み込み中...' : '所属を選択'}
@@ -1079,10 +1120,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                 value: d.departmentId,
                 label: departmentLabelOf(departments, d.departmentId),
               }))}
-              disabled={isExisting}
+              disabled={deptLocked}
               style={{ width: '100%' }}
             />
-            {!isExisting &&
+            {!deptLocked &&
               !loadingDepartments &&
               departments.length === 0 && (
                 <Text
@@ -1094,9 +1135,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                     : t('E_KADOU_037')}
                 </Text>
               )}
-            {isExisting && (
+            {deptLocked && (
               <Text type='secondary' style={{ fontSize: 12 }}>
-                登録済みの要員は所属を変更できません。
+                所属は稼働表の「異動」でのみ変更できます。
               </Text>
             )}
           </div>

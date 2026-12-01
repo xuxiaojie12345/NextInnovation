@@ -70,6 +70,7 @@
   font-size: 12px;
   color: #888;
   max-width: 460px;
+  text-align: right;
 }
 
 /* 一括読み込みプレビュー：ファイル内重複の行（取り込まない行）を薄くハイライト */

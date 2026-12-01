@@ -71,7 +71,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const [departmentId, setDepartmentId] = useState<string | undefined>(
     undefined,
   );
-  const [password, setPassword] = useState('pass1234');
+  const [password, setPassword] = useState('');
   // 初期データのロード中フラグ
   const [loading, setLoading] = useState(false);
   // 登録 / 修正 / 削除の実行中フラグ（二重送信防止）
@@ -158,7 +158,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
     setName('');
     setRole('bucho');
     setDepartmentId(undefined);
-    setPassword('pass1234');
+    setPassword('');
   }, []);
 
   /** 行の編集開始 */
@@ -224,7 +224,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             name: nm,
             role,
             departmentId,
-            password: password || 'pass1234',
+            password: password || '',
           },
           operatorId,
         );
@@ -239,7 +239,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             name: nm,
             role,
             departmentId,
-            password: password || 'pass1234',
+            password: password || '',
           },
           operatorId,
         );

@@ -748,7 +748,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
 
       {/* 集計（当年 = 今週 / 過年度 = 年度末週） */}
       <Card
-        title={`${isCurrentYear ? '今週の集計' : '年度末週の集計'}（${JINAN_ALL_LABEL}／${week.label}）`}
+        title={`${isCurrentYear ? '今週の集計' : '年度末週の集計'}（${JINAN_ALL_LABEL}  ${week.period}）`}
         className='screen-card jinan-card-full'
         extra={<Text type='secondary'>目標稼働率 {JINAN_TARGET_RATE}%</Text>}
       >

@@ -80,7 +80,7 @@ export const PROJECT_IMPORT_ACCEPT =
 
 /** 画面に表示する形式の説明 */
 export const PROJECT_IMPORT_FORMAT_HINT =
-  '形式：顧客／案件／チーム／Subチーム／Subチーム／略称／所属部門／項目ID／Project名称（1行目は見出し行）。Excel(.xlsx)・CSV に対応。E 列の Subチームは取込対象外です。「所属部門」は部門マスタの部門名称と照合し、一致しない場合は取り込めません。取り込むと新しいプロジェクトとして追加されます。';
+  '形式：顧客／案件／チーム／Subチーム／所属部門／項目ID／Project名称（1行目は見出し行）。Excel(.xlsx)・CSV に対応。取り込むと新しいプロジェクトとして追加されます。';
 
 /**
  * 取込む項目（列）のキー。行番号 line / sourceLine はファイル上のメタ情報なので
