@@ -46,12 +46,10 @@ import {
 } from "../constants/options";
 import {
   AssignmentMap,
-  Department,
   EmployeeNoInputProps,
   MonthGroup,
   PersonRow,
   Personnel,
-  Project,
   Row,
   WeekCellProps,
   WorkStatusProps,
@@ -69,7 +67,6 @@ import {
   mondayOf,
 } from "../utils/yearWeeks";
 import type { UnpaidMap, VersionMap, WorkStatusData } from "./WorkStatusStore";
-import type { WorkStatusPayload } from "./WorkStatus.API";
 import {
   currentWeekKey,
   hasPastActualsForEmployee,
