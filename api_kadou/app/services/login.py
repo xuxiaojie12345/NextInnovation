@@ -19,7 +19,7 @@ def authenticate(db: Session, user_id: str, password: str) -> LoginResponse | No
     year_id = str(datetime.now().year)
     row = (
         db.execute(
-            text(load_sql("user_login.sql")),
+            text(load_sql("login.sql", "user_login")),
             {
                 "year_id": year_id,
                 "user_id": user_id,
