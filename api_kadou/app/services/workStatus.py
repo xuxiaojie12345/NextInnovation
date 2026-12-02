@@ -377,8 +377,10 @@ def _transfer_rows(emp: str, master_rows) -> list[WorkStatusRowDto]:
             activeFrom=None,
             activeTo=_prev_week(transfer_week) if transfer_week else None,
             transferFlag="0",
-            # 備考は行（要員マスタの 1 行）ごとの値
-            leavePlan=old_row["leave_plan"],
+            # 備考は行（要員マスタの 1 行）ごとの値。
+            # DB が未設定（NULL）の場合は空文字を返し、他の行（異動後）の値へ
+            # フォールバックさせない。
+            leavePlan=old_row["leave_plan"] or "",
         ),
         WorkStatusRowDto(
             key=f"{emp}@{new_dept}",
@@ -387,7 +389,7 @@ def _transfer_rows(emp: str, master_rows) -> list[WorkStatusRowDto]:
             activeFrom=transfer_week or None,
             activeTo=None,
             transferFlag="1",
-            leavePlan=current_row["leave_plan"],
+            leavePlan=current_row["leave_plan"] or "",
         ),
     ]
 
@@ -403,7 +405,7 @@ def _split_rows(emp: str, runs: list[tuple[str, list[str]]], leave_plan) -> list
                 departmentId=dept,
                 activeFrom=None if i == 0 else run_weeks[0],
                 activeTo=(None if i == len(runs) - 1 else _prev_week(runs[i + 1][1][0])),
-                leavePlan=leave_plan,
+                leavePlan=leave_plan or "",
             )
         )
     return rows
@@ -429,7 +431,7 @@ def _build_work_status_rows(master_rows_by_emp, weekly_depts, master_dept_by_emp
                     employeeNo=emp,
                     departmentId=dept,
                     transferFlag="0",
-                    leavePlan=master_rows[0]["leave_plan"],
+                    leavePlan=master_rows[0]["leave_plan"] or "",
                 )
             )
             continue

@@ -279,11 +279,19 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           ? fetchedPersonnel.get(row.employeeNo) ??
             employeeMaster.get(row.employeeNo)
           : undefined;
+        // 備考は行（要員マスタの 1 行）ごとの値。
+        // 行の値が空（DB 未設定）の場合は空欄として扱い、
+        // 異動前後のもう一方の行（要員マスタ）の値へはフォールバックしない。
+        // マスタ参照は行に備考の値自体が無い場合（画面で追加した行など）のみ。
+        const rowLeavePlan =
+          row.leavePlan !== undefined
+            ? row.leavePlan ?? ''
+            : master?.leavePlan ?? '';
         return {
           ...row,
           name: master?.name ?? '',
           role: master?.role ?? '',
-          leavePlan: leavePlanEdits[row.key] ?? row.leavePlan ?? master?.leavePlan,
+          leavePlan: leavePlanEdits[row.key] ?? rowLeavePlan,
         };
       }),
     [draftRows, employeeMaster, fetchedPersonnel, leavePlanEdits],
@@ -740,7 +748,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         fetchedPersonnel.get(row.employeeNo) ??
         employeeMaster.get(row.employeeNo);
       // 変更が無ければ未保存状態にしない
-      if ((row.leavePlan ?? master?.leavePlan ?? '') === leavePlan) return;
+      // ※備考は行ごとの値。行の値が空（DB 未設定）の場合は空欄と比較し、
+      //   もう一方の行（要員マスタ）の値とは比較しない。
+      const currentLeavePlan =
+        row.leavePlan !== undefined
+          ? row.leavePlan ?? ''
+          : master?.leavePlan ?? '';
+      if (currentLeavePlan === leavePlan) return;
       // 表示用に行単位で保持する（異動前・異動後は別々の備考）
       setLeavePlanEdits((prev) => ({ ...prev, [row.key]: leavePlan }));
     },
