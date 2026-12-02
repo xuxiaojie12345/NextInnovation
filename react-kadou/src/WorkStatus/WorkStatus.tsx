@@ -1,5 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dayjs, { Dayjs } from 'dayjs';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import dayjs, { Dayjs } from "dayjs";
 import {
   Button,
   DatePicker,
@@ -8,14 +14,15 @@ import {
   message,
   Modal,
   Popconfirm,
+  Popover,
   Select,
   Space,
   Table,
   Tag,
   Tooltip,
   Typography,
-} from 'antd';
-import type { TableColumnsType } from 'antd';
+} from "antd";
+import type { TableColumnsType } from "antd";
 import {
   CheckOutlined,
   CloseOutlined,
@@ -26,9 +33,9 @@ import {
   SaveOutlined,
   SelectOutlined,
   SwapOutlined,
-} from '@ant-design/icons';
-import './WorkStatus.css';
-import { messageInfo } from '../constants/messages';
+} from "@ant-design/icons";
+import "./WorkStatus.css";
+import { messageInfo } from "../constants/messages";
 import {
   CLEAR_OPTION_LABEL,
   CLEAR_VALUE,
@@ -36,7 +43,7 @@ import {
   LEAVE_CUSTOMER,
   LEAVE_PROJECT_LABEL,
   UNASSIGN,
-} from '../constants/options';
+} from "../constants/options";
 import {
   AssignmentMap,
   Department,
@@ -49,35 +56,38 @@ import {
   WeekCellProps,
   WorkStatusProps,
   WorkStatusRow,
-} from './WorkStatusMode';
-import { departmentLabelOf, departmentNameOf } from '../Department/departmentUtils';
+} from "./WorkStatusMode";
+import {
+  departmentLabelOf,
+  departmentNameOf,
+} from "../Department/departmentUtils";
 import {
   WEEK_COL_WIDTH,
   FIXED_LEFT_WIDTH,
   WeekCol,
   buildYearWeeks,
   mondayOf,
-} from '../utils/yearWeeks';
-import type { UnpaidMap, VersionMap, WorkStatusData } from './WorkStatusStore';
-import type { WorkStatusPayload } from './WorkStatus.API';
+} from "../utils/yearWeeks";
+import type { UnpaidMap, VersionMap, WorkStatusData } from "./WorkStatusStore";
+import type { WorkStatusPayload } from "./WorkStatus.API";
 import {
   currentWeekKey,
   hasPastActualsForEmployee,
   hasPastActualsForRow,
   hasWorkData,
   isPastWeek,
-} from './pastActuals';
-import type { SavedBaseline } from './pastActuals';
+} from "./pastActuals";
+import type { SavedBaseline } from "./pastActuals";
 import {
   PersonnelNotFoundError,
   fetchPersonnelInfo,
-} from '../Personnel/Personnel.API';
-import { notifySystemError } from '../utils/systemError';
+} from "../Personnel/Personnel.API";
+import { notifySystemError } from "../utils/systemError";
 
 const { Title, Text } = Typography;
 
 /** 複数セル選択時に使うセルキーの区切り */
-const KEY_SEP = '|';
+const KEY_SEP = "|";
 
 /** 週セルのプロジェクト選択リストの最大幅（長い略称でも画面を覆わないようにする） */
 const WEEK_CELL_DROPDOWN_MAX_WIDTH = 280;
@@ -105,21 +115,21 @@ const periodsOverlap = (
   a: { activeFrom?: string; activeTo?: string },
   b: { activeFrom?: string; activeTo?: string },
 ): boolean => {
-  const aFrom = a.activeFrom ?? '';
-  const aTo = a.activeTo ?? '9999-12-31';
-  const bFrom = b.activeFrom ?? '';
-  const bTo = b.activeTo ?? '9999-12-31';
+  const aFrom = a.activeFrom ?? "";
+  const aTo = a.activeTo ?? "9999-12-31";
+  const bFrom = b.activeFrom ?? "";
+  const bTo = b.activeTo ?? "9999-12-31";
   return aFrom <= bTo && bFrom <= aTo;
 };
 
 /** 週キー（月曜 'YYYY-MM-DD'）の配列を 開始週〜終了週 で生成する */
 const buildWeekKeys = (fromMonday: Dayjs, toMonday: Dayjs): string[] => {
   const keys: string[] = [];
-  let cur = fromMonday.startOf('day');
+  let cur = fromMonday.startOf("day");
   let guard = 0;
-  while (!cur.isAfter(toMonday, 'day') && guard < 200) {
-    keys.push(cur.format('YYYY-MM-DD'));
-    cur = cur.add(7, 'day');
+  while (!cur.isAfter(toMonday, "day") && guard < 200) {
+    keys.push(cur.format("YYYY-MM-DD"));
+    cur = cur.add(7, "day");
     guard += 1;
   }
   return keys;
@@ -130,7 +140,10 @@ const buildWeekKeys = (fromMonday: Dayjs, toMonday: Dayjs): string[] => {
  * 入力確定（フォーカスアウト / Enter）時に重複チェックを行い、
  * 処理中止（戻り値 false）の場合は表示を元の値に戻す。
  */
-const EmployeeNoInput: React.FC<EmployeeNoInputProps> = ({ value, onCommit }) => {
+const EmployeeNoInput: React.FC<EmployeeNoInputProps> = ({
+  value,
+  onCommit,
+}) => {
   // 入力中の文字列（この入力欄のみ再描画される）
   const [text, setText] = useState(value);
   // 最後に確定した値（Enter→Blur の二重確定を防止し、中止時の戻し先にする）
@@ -164,13 +177,13 @@ const EmployeeNoInput: React.FC<EmployeeNoInputProps> = ({ value, onCommit }) =>
 
   return (
     <Input
-      size='small'
+      size="small"
       value={text}
       // 社員番号は 5 桁の半角数字のみ（全角数字・記号は入力させない）
       maxLength={5}
-      placeholder='例：10001'
-      inputMode='numeric'
-      onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, ''))}
+      placeholder="例：10001"
+      inputMode="numeric"
+      onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, ""))}
       onBlur={() => void commit()}
       onPressEnter={() => void commit()}
     />
@@ -192,8 +205,8 @@ const WeekCell = React.memo(
     onOpenMenu,
   }: WeekCellProps) => (
     <div
-      className={`ws-week-cell${isUnpaid ? ' ws-week-cell-unpaid' : ''}`}
-      title={isUnpaid ? 'BUFFER（契約外・非計費）' : undefined}
+      className={`ws-week-cell${isUnpaid ? " ws-week-cell-unpaid" : ""}`}
+      title={isUnpaid ? "BUFFER（契約外・非計費）" : undefined}
       // 右クリックはコンテキストメニューのみ（項目の選択リストを開かない）
       onMouseDownCapture={(e) => {
         if (e.button !== 0) e.stopPropagation();
@@ -201,20 +214,22 @@ const WeekCell = React.memo(
       onContextMenu={(e) => onOpenMenu(personId, weekKey, e)}
     >
       <Select
-        size='small'
+        size="small"
         allowClear
-        placeholder='－'
+        placeholder="－"
         value={value ?? undefined}
         options={options}
         onChange={(v?: string) => onChangeProject(personId, weekKey, v)}
-        style={{ width: '100%' }}
+        style={{ width: "100%" }}
         showSearch
-        optionFilterProp='label'
+        optionFilterProp="label"
         popupMatchSelectWidth={false}
         // 長い略称でもリストが画面幅いっぱいに広がらないよう最大幅を制限する
         styles={{ popup: { root: { maxWidth: WEEK_CELL_DROPDOWN_MAX_WIDTH } } }}
         // 無償支援のセルは矢印アイコンの位置に「BUFFER」バッジを表示する
-        suffixIcon={isUnpaid ? <span className='ws-unpaid-badge'>BUFFER</span> : undefined}
+        suffixIcon={
+          isUnpaid ? <span className="ws-unpaid-badge">BUFFER</span> : undefined
+        }
       />
     </div>
   ),
@@ -248,13 +263,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       departmentId:
         row.departmentId ||
         employeeMaster.get(row.employeeNo)?.departmentId ||
-        '',
+        "",
     })),
   );
   // 行キーの連番（既存キーの最大値から再開する）
   const rowIdRef = useRef(
     (initialWorkStatus.rows ?? []).reduce((max, row) => {
-      const n = Number((row.key ?? '').replace(/^r-/, ''));
+      const n = Number((row.key ?? "").replace(/^r-/, ""));
       return Number.isFinite(n) ? Math.max(max, n) : max;
     }, 0),
   );
@@ -276,8 +291,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     () =>
       draftRows.map((row) => {
         const master = row.employeeNo
-          ? fetchedPersonnel.get(row.employeeNo) ??
-            employeeMaster.get(row.employeeNo)
+          ? (fetchedPersonnel.get(row.employeeNo) ??
+            employeeMaster.get(row.employeeNo))
           : undefined;
         // 備考は行（要員マスタの 1 行）ごとの値。
         // 行の値が空（DB 未設定）の場合は空欄として扱い、
@@ -285,12 +300,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         // マスタ参照は行に備考の値自体が無い場合（画面で追加した行など）のみ。
         const rowLeavePlan =
           row.leavePlan !== undefined
-            ? row.leavePlan ?? ''
-            : master?.leavePlan ?? '';
+            ? (row.leavePlan ?? "")
+            : (master?.leavePlan ?? "");
         return {
           ...row,
-          name: master?.name ?? '',
-          role: master?.role ?? '',
+          name: master?.name ?? "",
+          role: master?.role ?? "",
           leavePlan: leavePlanEdits[row.key] ?? rowLeavePlan,
         };
       }),
@@ -402,7 +417,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         departmentId:
           row.departmentId ||
           employeeMaster.get(row.employeeNo)?.departmentId ||
-          '',
+          "",
       })),
     );
     setAssignment({ ...initialWorkStatus.assignment });
@@ -428,7 +443,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     (
       rows: Pick<
         WorkStatusRow,
-        'employeeNo' | 'departmentId' | 'activeFrom' | 'activeTo'
+        "employeeNo" | "departmentId" | "activeFrom" | "activeTo"
       >[],
       asg: AssignmentMap,
       up: UnpaidMap,
@@ -438,41 +453,40 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       for (let i = 0; i < rows.length; i += 1) {
         const a = rows[i];
         const b = savedRows[i];
-        if ((a.employeeNo || '') !== (b.employeeNo || '')) return false;
+        if ((a.employeeNo || "") !== (b.employeeNo || "")) return false;
         // 所属は行の値 → 要員マスタ → 空 の優先順で比較する（初期表示の補完と同じ）
         const aDept =
           a.departmentId ||
           employeeMaster.get(a.employeeNo)?.departmentId ||
-          '';
+          "";
         const bDept =
           b.departmentId ||
           employeeMaster.get(b.employeeNo)?.departmentId ||
-          '';
+          "";
         if (aDept !== bDept) return false;
-        if ((a.activeFrom || '') !== (b.activeFrom || '')) return false;
-        if ((a.activeTo || '') !== (b.activeTo || '')) return false;
+        if ((a.activeFrom || "") !== (b.activeFrom || "")) return false;
+        if ((a.activeTo || "") !== (b.activeTo || "")) return false;
       }
-      const normProject = (v?: string | null) =>
-        v && v !== UNASSIGN ? v : '';
+      const normProject = (v?: string | null) => (v && v !== UNASSIGN ? v : "");
       const savedAsg = initialWorkStatus.assignment ?? {};
-      for (const emp of new Set([...Object.keys(asg), ...Object.keys(savedAsg)])) {
+      for (const emp of new Set([
+        ...Object.keys(asg),
+        ...Object.keys(savedAsg),
+      ])) {
         const a = asg[emp] ?? {};
         const b = savedAsg[emp] ?? {};
-        for (const weekKey of new Set([
-          ...Object.keys(a),
-          ...Object.keys(b),
-        ])) {
+        for (const weekKey of new Set([...Object.keys(a), ...Object.keys(b)])) {
           if (normProject(a[weekKey]) !== normProject(b[weekKey])) return false;
         }
       }
       const savedUp = initialWorkStatus.unpaid ?? {};
-      for (const emp of new Set([...Object.keys(up), ...Object.keys(savedUp)])) {
+      for (const emp of new Set([
+        ...Object.keys(up),
+        ...Object.keys(savedUp),
+      ])) {
         const a = up[emp] ?? {};
         const b = savedUp[emp] ?? {};
-        for (const weekKey of new Set([
-          ...Object.keys(a),
-          ...Object.keys(b),
-        ])) {
+        for (const weekKey of new Set([...Object.keys(a), ...Object.keys(b)])) {
           if (!!a[weekKey] !== !!b[weekKey]) return false;
         }
       }
@@ -562,12 +576,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       const res = await fetchPersonnelInfo(employeeNo, year);
       const person: Personnel = {
         employeeNo: res.employeeNo,
-        name: res.name ?? '',
-        role: res.role ?? '',
+        name: res.name ?? "",
+        role: res.role ?? "",
         // 応答は部門「名」のため、部門マスタから ID を引く（引けなければ空）
         departmentId:
           departments.find((d) => d.name === res.department)?.departmentId ??
-          '',
+          "",
         leavePlan: res.leavePlan ?? undefined,
       };
       setFetchedPersonnel((prev) => {
@@ -607,23 +621,19 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         : [current];
 
       // 社員番号を空にする場合は空行に戻す
-      if (no === '') {
+      if (no === "") {
         // 異動中の 2 行は空にできない（行削除で対応）
         if (myRows.length > 1) {
-          message.error(messageInfo('E_KADOU_070'));
+          message.error(messageInfo("E_KADOU_070"));
           return false;
         }
         // 業務データ（割当・BUFFER）がある場合は空にできない
         // （下書き・保存済みのどちらかにデータがあれば不可）
         if (
           hasWorkData(currentNo, assignment, unpaid) ||
-          hasWorkData(
-            currentNo,
-            savedBaseline.assignment,
-            savedBaseline.unpaid,
-          )
+          hasWorkData(currentNo, savedBaseline.assignment, savedBaseline.unpaid)
         ) {
-          message.error(messageInfo('E_KADOU_071'));
+          message.error(messageInfo("E_KADOU_071"));
           return false;
         }
         setDraftRows((prev) =>
@@ -631,8 +641,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             r.key === rowKey
               ? {
                   ...r,
-                  employeeNo: '',
-                  departmentId: '',
+                  employeeNo: "",
+                  departmentId: "",
                   employeeNoLocked: undefined,
                   splitFromKey: undefined,
                 }
@@ -654,13 +664,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         } else {
           // DB 異常などのシステムエラーは異常画面へ遷移させる
           if (!notifySystemError(e)) {
-            message.error(messageInfo('E_KADOU_072'));
+            message.error(messageInfo("E_KADOU_072"));
           }
           return false;
         }
       }
       if (!master) {
-        message.warning(messageInfo('W_KADOU_040', [no]));
+        message.warning(messageInfo("W_KADOU_040", [no]));
         return false;
       }
 
@@ -673,12 +683,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         myRows.some((my) => periodsOverlap(my, target)),
       );
       if (conflict) {
-        message.error(messageInfo('E_KADOU_073', [no]));
+        message.error(messageInfo("E_KADOU_073", [no]));
         return false;
       }
       // 同一社員の行は 1 年度につき最大 2 行（異動 1 回）
       if (targetRows.length + myRows.length > 2) {
-        message.error(messageInfo('E_KADOU_074', [no]));
+        message.error(messageInfo("E_KADOU_074", [no]));
         return false;
       }
 
@@ -719,7 +729,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                 employeeNo: no,
                 // 社員番号の変更に合わせて所属も要員マスタの内容へ切り替える
                 // （氏名・役割・備考は draftPersonnel が新番号のマスタから表示する）
-                departmentId: master?.departmentId || r.departmentId || '',
+                departmentId: master?.departmentId || r.departmentId || "",
               }
             : r,
         ),
@@ -727,14 +737,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       setDirty(true);
       return true;
     },
-    [
-      assignment,
-      unpaid,
-      draftRows,
-      lookupPersonnel,
-      savedBaseline,
-      pastYear,
-    ],
+    [assignment, unpaid, draftRows, lookupPersonnel, savedBaseline, pastYear],
   );
 
   /** 退場予定（備考）の変更。保存ボタンで要員マスタへ確定する（行ごとの値） */
@@ -752,8 +755,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       //   もう一方の行（要員マスタ）の値とは比較しない。
       const currentLeavePlan =
         row.leavePlan !== undefined
-          ? row.leavePlan ?? ''
-          : master?.leavePlan ?? '';
+          ? (row.leavePlan ?? "")
+          : (master?.leavePlan ?? "");
       if (currentLeavePlan === leavePlan) return;
       // 表示用に行単位で保持する（異動前・異動後は別々の備考）
       setLeavePlanEdits((prev) => ({ ...prev, [row.key]: leavePlan }));
@@ -768,7 +771,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     const key = nextRowKey();
     setDraftRows((prev) => [
       ...prev,
-      { key, employeeNo: '', departmentId: '' },
+      { key, employeeNo: "", departmentId: "" },
     ]);
     // 追加した行は次にフィルタを適用するまでフィルタ条件外でも表示する
     setAddedRowKeys((prev) => {
@@ -779,7 +782,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     // 追加した行（表の最下部）が見えるようスクロールする
     scrollToBottomRef.current = true;
     setDirty(true);
-    message.success(messageInfo('I_KADOU_050'));
+    message.success(messageInfo("I_KADOU_050"));
   }, [nextRowKey, pastYear]);
 
   /**
@@ -800,7 +803,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       const employeeNo = target.employeeNo;
       // その社員の最後の行を削除するか（＝再追加時に全週「未割当」で表示する）
       const isLastRowOfEmployee =
-        employeeNo !== '' &&
+        employeeNo !== "" &&
         !draftRows.some((r) => r.key !== rowKey && r.employeeNo === employeeNo);
       // 業務データ（割当・BUFFER）を削除する。要員マスタは削除しない
       // ・異動で分割された行は、有効期間外の週（別の行の期間）の実績を残す
@@ -914,25 +917,22 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       });
       setDirty(true);
       message.success(
-        messageInfo(isLastRowOfEmployee ? 'I_KADOU_051' : 'I_KADOU_052'),
+        messageInfo(isLastRowOfEmployee ? "I_KADOU_051" : "I_KADOU_052"),
       );
     },
-    [
-      draftRows,
-      pastYear,
-    ],
+    [draftRows, pastYear],
   );
 
   /** 保存（下書きを確定して親へ渡す。要員マスタは含めない） */
   const handleSave = useCallback(() => {
     // 過年度は参照のみ
     if (pastYear) {
-      message.error(messageInfo('E_KADOU_075'));
+      message.error(messageInfo("E_KADOU_075"));
       return;
     }
     // 社員番号が空の行があると保存できない（マスタ未登録の行は表示できない）
-    if (draftRows.some((r) => r.employeeNo === '')) {
-      message.error(messageInfo('E_KADOU_076'));
+    if (draftRows.some((r) => r.employeeNo === "")) {
+      message.error(messageInfo("E_KADOU_076"));
       return;
     }
 
@@ -955,7 +955,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     // 異動で変更した要員の現在所属（保存成功時に要員マスタへ反映する）
     // 2 行に分かれている社員の、新しい所属（後段の行）を送る
     // （未保存の異動では現在所属を変更しないため、保存時にだけ送る）
-    const departmentUpdates: { employeeNo: string; departmentId: string }[] = [];
+    const departmentUpdates: { employeeNo: string; departmentId: string }[] =
+      [];
     const rowsByEmployee = new Map<string, WorkStatusRow[]>();
     draftRows.forEach((r) => {
       if (!r.employeeNo) return;
@@ -966,7 +967,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     rowsByEmployee.forEach((rows, employeeNo) => {
       if (rows.length < 2) return;
       const latest = [...rows].sort((a, b) =>
-        (a.activeFrom ?? '').localeCompare(b.activeFrom ?? ''),
+        (a.activeFrom ?? "").localeCompare(b.activeFrom ?? ""),
       )[rows.length - 1];
       const masterDepartment = employeeMaster.get(employeeNo)?.departmentId;
       if (latest.departmentId && latest.departmentId !== masterDepartment) {
@@ -987,15 +988,15 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           .filter(
             (r) =>
               r.employeeNo === employeeNo &&
-              (r.transferFlag === '0' || r.transferFlag === '1'),
+              (r.transferFlag === "0" || r.transferFlag === "1"),
           )
           .map((r) => ({
-            departmentId: r.departmentId ?? '',
-            idouFlag: r.transferFlag ?? '0',
+            departmentId: r.departmentId ?? "",
+            idouFlag: r.transferFlag ?? "0",
             idoubi:
-              r.transferFlag === '1' && r.activeFrom
-                ? r.activeFrom.replace(/-/g, '')
-                : '',
+              r.transferFlag === "1" && r.activeFrom
+                ? r.activeFrom.replace(/-/g, "")
+                : "",
           }))
           .filter((b) => {
             const k = `${b.departmentId}|${b.idouFlag}|${b.idoubi}`;
@@ -1014,7 +1015,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         departmentId:
           r.departmentId ||
           employeeMaster.get(r.employeeNo)?.departmentId ||
-          '',
+          "",
         // 未保存の備考があれば行の値として持たせる（保存後の再描画用）
         leavePlan: leavePlanEdits[r.key] ?? r.leavePlan,
       })),
@@ -1040,7 +1041,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             departmentId:
               row.departmentId ||
               employeeMaster.get(row.employeeNo)?.departmentId ||
-              '',
+              "",
             leavePlan,
           };
         })
@@ -1053,9 +1054,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         nextVersions[c.employeeNo] = {
           ...(nextVersions[c.employeeNo] ?? {}),
           // 版なし（新規セル）は INSERT(1) → UPDATE(2) の 2 になる
-          [c.weekKey]: c.version === null || c.version === undefined
-            ? 2
-            : c.version + 1,
+          [c.weekKey]:
+            c.version === null || c.version === undefined ? 2 : c.version + 1,
         };
       });
       versionsRef.current = nextVersions;
@@ -1068,9 +1068,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     setRenumberedEmployees((prev) => (prev.length === 0 ? prev : []));
     setChangedCells((prev) => (prev.size === 0 ? prev : new Set()));
     // 保存済みの備考はクリアする（次回の保存で再送しない）
-    setLeavePlanEdits((prev) =>
-      Object.keys(prev).length === 0 ? prev : {},
-    );
+    setLeavePlanEdits((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     // ※保存では追加行の表示を解除しない（次にフィルタを適用したときに解除する）
     setDirty(false);
   }, [
@@ -1105,13 +1103,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     const onDocumentClick = (e: MouseEvent) => {
       const target = e.target;
       if (!(target instanceof HTMLElement)) return;
-      if (!target.closest('.ant-table-filter-dropdown-btns .ant-btn-primary')) {
+      if (!target.closest(".ant-table-filter-dropdown-btns .ant-btn-primary")) {
         return;
       }
       setAddedRowKeys((prev) => (prev.size === 0 ? prev : new Set()));
     };
-    document.addEventListener('click', onDocumentClick, true);
-    return () => document.removeEventListener('click', onDocumentClick, true);
+    document.addEventListener("click", onDocumentClick, true);
+    return () => document.removeEventListener("click", onDocumentClick, true);
   }, []);
 
   // プロジェクトの選択肢と参照マップ（メニューの「プロジェクト管理」で増える）
@@ -1135,8 +1133,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     () =>
       projects.find(
         (p) =>
-          (p.customer ?? '').trim() === LEAVE_CUSTOMER &&
-          (p.caseName ?? '').trim() === LEAVE_CASE_NAME,
+          (p.customer ?? "").trim() === LEAVE_CUSTOMER &&
+          (p.caseName ?? "").trim() === LEAVE_CASE_NAME,
       )?.projectId,
     [projects],
   );
@@ -1167,15 +1165,17 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (pastYear) return;
       const row = draftRows.find((r) => r.key === rowKey);
       if (!row?.employeeNo) {
-        message.warning(messageInfo('W_KADOU_041'));
+        message.warning(messageInfo("W_KADOU_041"));
         return;
       }
       // 同一社員は 1 年度につき 1 回まで（すでに 2 行なら異動できない）
-      if (draftRows.filter((r) => r.employeeNo === row.employeeNo).length >= 2) {
-        message.error(messageInfo('E_KADOU_077'));
+      if (
+        draftRows.filter((r) => r.employeeNo === row.employeeNo).length >= 2
+      ) {
+        message.error(messageInfo("E_KADOU_077"));
         return;
       }
-      const firstWeek = row.activeFrom ?? allWeeks[0]?.key ?? '';
+      const firstWeek = row.activeFrom ?? allWeeks[0]?.key ?? "";
       // 開始週の候補 = 行の有効期間内かつ「行の初週より後」かつ「今週以降」
       const candidates = allWeeks.filter(
         (w) =>
@@ -1184,7 +1184,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           w.key >= currentMonday,
       );
       if (candidates.length === 0) {
-        message.warning(messageInfo('W_KADOU_042'));
+        message.warning(messageInfo("W_KADOU_042"));
         return;
       }
       const initial =
@@ -1204,34 +1204,34 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (!row) return;
     // 同一社員は 1 年度につき 1 回まで
     if (draftRows.filter((r) => r.employeeNo === row.employeeNo).length >= 2) {
-      message.error(messageInfo('E_KADOU_077'));
+      message.error(messageInfo("E_KADOU_077"));
       return;
     }
     if (!transferDeptId) {
-      message.error(messageInfo('E_KADOU_078'));
+      message.error(messageInfo("E_KADOU_078"));
       return;
     }
     if (!transferWeekKey) {
-      message.error(messageInfo('E_KADOU_079'));
+      message.error(messageInfo("E_KADOU_079"));
       return;
     }
-    const firstWeek = row.activeFrom ?? allWeeks[0]?.key ?? '';
+    const firstWeek = row.activeFrom ?? allWeeks[0]?.key ?? "";
     if (transferWeekKey <= firstWeek) {
-      message.error(messageInfo('E_KADOU_080'));
+      message.error(messageInfo("E_KADOU_080"));
       return;
     }
     if (row.activeTo && transferWeekKey > row.activeTo) {
-      message.error(messageInfo('E_KADOU_081'));
+      message.error(messageInfo("E_KADOU_081"));
       return;
     }
     // 適用開始週は今週の月曜以降のみ（過去週には異動できない）
     if (transferWeekKey < currentMonday) {
-      message.error(messageInfo('E_KADOU_082'));
+      message.error(messageInfo("E_KADOU_082"));
       return;
     }
     const prevWeekKey = dayjs(transferWeekKey)
-      .subtract(7, 'day')
-      .format('YYYY-MM-DD');
+      .subtract(7, "day")
+      .format("YYYY-MM-DD");
     const newKey = nextRowKey();
     const deptName = departmentLabelOf(departments, transferDeptId);
     setDraftRows((prev) => {
@@ -1244,7 +1244,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         ...oldRow,
         activeTo: prevWeekKey,
         employeeNoLocked: true,
-        transferFlag: '0',
+        transferFlag: "0",
       };
       // 新所属の行を旧行の直後に追加（開始週から。異動フラグ 1 = 異動後）
       next.splice(index + 1, 0, {
@@ -1255,17 +1255,17 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         activeTo: oldRow.activeTo,
         employeeNoLocked: true,
         splitFromKey: oldRow.key,
-        transferFlag: '1',
+        transferFlag: "1",
       });
       return next;
     });
     setTransferRowKey(null);
     setDirty(true);
     message.success(
-      messageInfo('I_KADOU_053', [
+      messageInfo("I_KADOU_053", [
         row.employeeNo,
         deptName,
-        dayjs(transferWeekKey).format('YYYY/M/D'),
+        dayjs(transferWeekKey).format("YYYY/M/D"),
       ]),
     );
   }, [
@@ -1287,7 +1287,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /** 所属変更の開始週候補 */
   const transferWeekOptions = useMemo(() => {
     if (!transferRow) return [];
-    const firstWeek = transferRow.activeFrom ?? allWeeks[0]?.key ?? '';
+    const firstWeek = transferRow.activeFrom ?? allWeeks[0]?.key ?? "";
     return allWeeks
       .filter(
         (w) =>
@@ -1297,7 +1297,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       )
       .map((w) => ({
         value: w.key,
-        label: `${w.monday.format('YYYY/M/D')} 〜 ${w.sunday.format('M/D')}`,
+        label: `${w.monday.format("YYYY/M/D")} 〜 ${w.sunday.format("M/D")}`,
       }));
   }, [transferRow, allWeeks, currentMonday]);
 
@@ -1306,8 +1306,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (!rangeFrom && !rangeTo) return allWeeks;
     return allWeeks.filter((w) => {
       // 週（月〜日）が指定期間と重なるものだけを表示する
-      if (rangeFrom && w.sunday.isBefore(rangeFrom, 'day')) return false;
-      if (rangeTo && w.monday.isAfter(rangeTo, 'day')) return false;
+      if (rangeFrom && w.sunday.isBefore(rangeFrom, "day")) return false;
+      if (rangeTo && w.monday.isAfter(rangeTo, "day")) return false;
       return true;
     });
   }, [allWeeks, rangeFrom, rangeTo]);
@@ -1339,7 +1339,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     });
     return Array.from(map.values())
       .sort((a, b) => a.order - b.order)
-      .map(({ key, label, weeks: groupWeeks }) => ({ key, label, weeks: groupWeeks }));
+      .map(({ key, label, weeks: groupWeeks }) => ({
+        key,
+        label,
+        weeks: groupWeeks,
+      }));
   }, [weeks, year]);
 
   /**
@@ -1443,7 +1447,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const visiblePersonnel = useMemo(() => {
     /** フィルタ条件に関係なく表示する行か（空行 / この画面で行追加した行） */
     const isAlwaysVisible = (p: PersonRow) =>
-      p.employeeNo === '' || addedRowKeys.has(p.key);
+      p.employeeNo === "" || addedRowKeys.has(p.key);
 
     /**
      * 明細部の並び順: 社員番号 → 異動フラグ（0 = 異動前 → 1 = 異動後）。
@@ -1455,18 +1459,18 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         if (a.employeeNo !== b.employeeNo) {
           if (!a.employeeNo) return 1;
           if (!b.employeeNo) return -1;
-          return a.employeeNo.localeCompare(b.employeeNo, 'ja', {
+          return a.employeeNo.localeCompare(b.employeeNo, "ja", {
             numeric: true,
           });
         }
-        const aFlag = a.transferFlag ?? '0';
-        const bFlag = b.transferFlag ?? '0';
+        const aFlag = a.transferFlag ?? "0";
+        const bFlag = b.transferFlag ?? "0";
         if (aFlag !== bFlag) return aFlag.localeCompare(bFlag);
         // 同じ異動フラグ内は有効開始週（未指定 = 年度初め）→ 所属の順
-        const aFrom = a.activeFrom ?? '';
-        const bFrom = b.activeFrom ?? '';
+        const aFrom = a.activeFrom ?? "";
+        const bFrom = b.activeFrom ?? "";
         if (aFrom !== bFrom) return aFrom.localeCompare(bFrom);
-        return a.departmentId.localeCompare(b.departmentId, 'ja', {
+        return a.departmentId.localeCompare(b.departmentId, "ja", {
           numeric: true,
         });
       });
@@ -1475,8 +1479,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       deptFilter.length === 0
         ? draftPersonnel
         : draftPersonnel.filter(
-            (p) =>
-              isAlwaysVisible(p) || deptFilter.includes(p.departmentId),
+            (p) => isAlwaysVisible(p) || deptFilter.includes(p.departmentId),
           );
 
     // プロジェクトが選択されている週列（表示中の週のみを対象にする）
@@ -1529,7 +1532,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     // レイアウト確定後にスクロールする（フレームを 2 回待つ）
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        const body = tableWrapRef.current?.querySelector('.ant-table-body');
+        const body = tableWrapRef.current?.querySelector(".ant-table-body");
         if (!(body instanceof HTMLElement)) return;
         const target = weeksBefore * WEEK_COL_WIDTH;
         const max = Math.max(0, body.scrollWidth - body.clientWidth);
@@ -1607,14 +1610,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (!personId) return;
       // 過去週は変更できない（念のためのガード）
       if (isPastWeek(weekKey, currentMonday)) {
-        message.warning(messageInfo('W_KADOU_043'));
+        message.warning(messageInfo("W_KADOU_043"));
         return;
       }
       const from = weeks.findIndex((w) => w.key === weekKey);
       if (projectId && projectId === leaveProjectKey && from >= 0) {
         // 選択した週 〜 12月31日を含む週 までを一括設定
         const startMonday = weeks[from].monday;
-        const yearEndMonday = mondayOf(startMonday.endOf('year'));
+        const yearEndMonday = mondayOf(startMonday.endOf("year"));
         const keys = buildWeekKeys(startMonday, yearEndMonday);
         setAssignment((prev) => {
           const cell = { ...(prev[personId] ?? {}) };
@@ -1800,8 +1803,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         });
       }
     };
-    window.addEventListener('mouseup', onMouseUp);
-    return () => window.removeEventListener('mouseup', onMouseUp);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => window.removeEventListener("mouseup", onMouseUp);
   }, [selectMode]);
 
   /** 週が変わって過去になったセルは選択から外す */
@@ -1853,7 +1856,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         if (projectId && projectId === leaveProjectKey) {
           // 選択した週 〜 12月31日を含む週 までを一括設定
           const startMonday = dayjs(weekKey);
-          const yearEndMonday = mondayOf(startMonday.endOf('year'));
+          const yearEndMonday = mondayOf(startMonday.endOf("year"));
           buildWeekKeys(startMonday, yearEndMonday).forEach((k) =>
             weekKeys.add(k),
           );
@@ -1934,7 +1937,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /** 選択セルからコピー（先頭セルの値。未割当なら「未割当」扱い。無償支援も引き継ぐ） */
   const handleCopyFromSelected = useCallback(() => {
     if (selectedCells.size === 0) {
-      message.warning(messageInfo('W_KADOU_044'));
+      message.warning(messageInfo("W_KADOU_044"));
       return;
     }
     let value: string | null = null;
@@ -1953,27 +1956,21 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     setClipboard(value);
     setPasteUnpaid(unpaidFlag);
     const label = value
-      ? projectMap.get(value)?.abbr ?? value
-      : messageInfo('I_KADOU_062');
+      ? (projectMap.get(value)?.abbr ?? value)
+      : messageInfo("I_KADOU_062");
     message.info(
-      messageInfo(unpaidFlag ? 'I_KADOU_055' : 'I_KADOU_054', [label]),
+      messageInfo(unpaidFlag ? "I_KADOU_055" : "I_KADOU_054", [label]),
     );
-  }, [
-    selectedCells,
-    assignment,
-    projectMap,
-    isUnpaidAt,
-    employeeNoByRowKey,
-  ]);
+  }, [selectedCells, assignment, projectMap, isUnpaidAt, employeeNoByRowKey]);
 
   /** コピーしたプロジェクト（と無償支援）を選択セルすべてへ貼り付け */
   const handlePasteToSelected = useCallback(() => {
     if (selectedCells.size === 0) {
-      message.warning(messageInfo('W_KADOU_045'));
+      message.warning(messageInfo("W_KADOU_045"));
       return;
     }
     if (clipboard === undefined) {
-      message.warning(messageInfo('W_KADOU_046'));
+      message.warning(messageInfo("W_KADOU_046"));
       return;
     }
     applyProjectToSelected(clipboard);
@@ -1981,10 +1978,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (withUnpaid) applyUnpaidToSelected(true);
     const label =
       clipboard === null
-        ? messageInfo('I_KADOU_062')
+        ? messageInfo("I_KADOU_062")
         : (projectMap.get(clipboard)?.abbr ?? clipboard);
     message.success(
-      messageInfo(withUnpaid ? 'I_KADOU_057' : 'I_KADOU_056', [
+      messageInfo(withUnpaid ? "I_KADOU_057" : "I_KADOU_056", [
         selectedCells.size,
         label,
       ]),
@@ -2032,27 +2029,27 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (!cellMenu) return;
     const close = () => setCellMenu(null);
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCellMenu(null);
+      if (e.key === "Escape") setCellMenu(null);
     };
-    window.addEventListener('click', close);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener("click", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
-      window.removeEventListener('click', close);
-      window.removeEventListener('scroll', close, true);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener("click", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, [cellMenu]);
 
   /** 右クリックメニューの項目（過去週は「コピー」のみ） */
   const cellMenuItems = useMemo(() => {
-    const personId = cellMenu?.personId ?? '';
-    const weekKey = cellMenu?.weekKey ?? '';
+    const personId = cellMenu?.personId ?? "";
+    const weekKey = cellMenu?.weekKey ?? "";
     const hasProject = !!assignment[personId]?.[weekKey];
     const unpaidCell = isUnpaidAt(personId, weekKey);
     const copyItem = {
-      key: 'copy',
-      label: 'コピー',
+      key: "copy",
+      label: "コピー",
       icon: <CopyOutlined />,
       disabled: !hasProject,
     };
@@ -2062,22 +2059,22 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     }
     return [
       {
-        key: 'unpaid-on',
-        label: 'BUFFERにする',
+        key: "unpaid-on",
+        label: "BUFFERにする",
         icon: <CheckOutlined />,
         disabled: !hasProject || unpaidCell,
       },
       {
-        key: 'unpaid-off',
-        label: 'BUFFERを解除',
+        key: "unpaid-off",
+        label: "BUFFERを解除",
         icon: <CloseOutlined />,
         disabled: !unpaidCell,
       },
-      { type: 'divider' as const },
+      { type: "divider" as const },
       copyItem,
       {
-        key: 'clear',
-        label: '未割当にする',
+        key: "clear",
+        label: "未割当にする",
         icon: <DeleteOutlined />,
         disabled: !hasProject,
       },
@@ -2090,24 +2087,26 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (!cellMenu) return;
       const { personId, weekKey } = cellMenu;
       // 過去週はコピーのみ（古いメニューが残っていても編集系は実行しない）
-      if (isPastWeek(weekKey, currentMonday) && key !== 'copy') {
+      if (isPastWeek(weekKey, currentMonday) && key !== "copy") {
         setCellMenu(null);
         return;
       }
-      if (key === 'unpaid-on') {
+      if (key === "unpaid-on") {
         setUnpaidAt(personId, weekKey, true);
-      } else if (key === 'unpaid-off') {
+      } else if (key === "unpaid-off") {
         setUnpaidAt(personId, weekKey, false);
-      } else if (key === 'copy') {
+      } else if (key === "copy") {
         const v = assignment[personId]?.[weekKey] ?? null;
         const flag = isUnpaidAt(personId, weekKey);
         setClipboard(v);
         setPasteUnpaid(flag);
         const label = v
-          ? projectMap.get(v)?.abbr ?? v
-          : messageInfo('I_KADOU_062');
-        message.info(messageInfo(flag ? 'I_KADOU_055' : 'I_KADOU_054', [label]));
-      } else if (key === 'clear') {
+          ? (projectMap.get(v)?.abbr ?? v)
+          : messageInfo("I_KADOU_062");
+        message.info(
+          messageInfo(flag ? "I_KADOU_055" : "I_KADOU_054", [label]),
+        );
+      } else if (key === "clear") {
         setAssignmentAt(personId, weekKey, null);
       }
       setCellMenu(null);
@@ -2156,63 +2155,54 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const columns: TableColumnsType<Row> = useMemo(() => {
     const cols: TableColumnsType<Row> = [
       {
-        title: '番号',
-        key: 'no',
-        fixed: 'left',
+        title: "番号",
+        key: "no",
+        fixed: "left",
         width: 60,
-        align: 'center',
+        align: "center",
         render: (_, row) => row.no,
       },
       {
-        title: (
-          <div className='leave-head'>
-            備考
-          </div>
-        ),
-        key: 'leavePlan',
-        fixed: 'left',
-        width: 190,
+        title: <div className="leave-head">備考</div>,
+        key: "leavePlan",
+        fixed: "left",
+        width: 80,
         render: (_, row) => {
-          // 入力中は再描画しないよう uncontrolled にし、フォーカスアウト / Enter で確定する
-          // （グリッド全体の再描画でタイプが重くなるのを避けるため）
-          // 備考は要員マスタの「行」ごとの項目のため、確定時は未保存として保持し、
-          // 保存ボタンで行（所属部門）単位に要員マスタへ反映する
-          // 社員番号が未入力の行は編集できない
+          const showText = leavePlanEdits[row.key] ?? row.leavePlan ?? "";
           return (
-            <Input
-              // uncontrolled のため defaultValue の後からの変更は反映されない。
-              // F5 直後はセッション復元で行だけが先に描画され、要員マスタの
-              // 備考（API）は後から届くので、未編集の間は値が変わったら作り直す。
-              key={`${row.key}:${row.employeeNo}${
-                leavePlanEdits[row.key] === undefined
-                  ? `:${row.leavePlan ?? ''}`
-                  : ''
-              }`}
-              size='small'
-              defaultValue={row.leavePlan ?? ''}
-              maxLength={100}
-              disabled={pastYear || !row.employeeNo}
-              placeholder={`例：${year}/10/31`}
-              onBlur={(e) => commitLeavePlan(row.key, e.target.value)}
-              onPressEnter={(e) =>
-                commitLeavePlan(row.key, e.currentTarget.value)
-              }
-            />
+            <Popover content={showText} trigger="hover" placement="top">
+              <Input
+                key={`${row.key}:${row.employeeNo}${
+                  leavePlanEdits[row.key] === undefined
+                    ? `:${row.leavePlan ?? ""}`
+                    : ""
+                }`}
+                size="small"
+                defaultValue={row.leavePlan ?? ""}
+                maxLength={100}
+                disabled={pastYear || !row.employeeNo}
+                placeholder={`例：${year}/10/31`}
+                onBlur={(e) => commitLeavePlan(row.key, e.target.value)}
+                onPressEnter={(e) =>
+                  commitLeavePlan(row.key, e.currentTarget.value)
+                }
+              />
+            </Popover>
           );
         },
       },
       {
         // 役割・社員番号・名前・所属 は同じ幅（内容がちょうど收まる幅）にする
-        title: '役割',
-        dataIndex: 'role',
-        key: 'role',
-        fixed: 'left',
+        title: "役割",
+        dataIndex: "role",
+        key: "role",
+        fixed: "left",
         width: 70,
       },
       {
-        title: '社員番号',
-        key: 'employeeNo',
-        fixed: 'left',
+        title: "社員番号",
+        key: "employeeNo",
+        fixed: "left",
         width: 90,
         render: (_, row) => {
           // 過年度・過去実績がある社員は社員番号を変更できない（読み取り専用）
@@ -2224,11 +2214,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               <Tooltip
                 title={
                   pastYear
-                    ? messageInfo('W_KADOU_053')
-                    : messageInfo('W_KADOU_048')
+                    ? messageInfo("W_KADOU_053")
+                    : messageInfo("W_KADOU_048")
                 }
               >
-                <span className='ws-employee-no-locked'>{row.employeeNo}</span>
+                <span className="ws-employee-no-locked">{row.employeeNo}</span>
               </Tooltip>
             );
           }
@@ -2243,48 +2233,49 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         },
       },
       {
-        title: '名前',
-        dataIndex: 'name',
-        key: 'name',
-        fixed: 'left',
+        title: "名前",
+        dataIndex: "name",
+        key: "name",
+        fixed: "left",
         width: 90,
-        render: (v: string) => v || '－',
+        render: (v: string) => v || "－",
       },
       {
         // 所属＝該当社員の所属（部門マスタの部門名）。社員番号の入力で自動セットされる（表示のみ）
         // 列ヘッダーのフィルタで部門を自由に選択できる
         // （候補は他の列の絞り込み結果に追随する = Excel のオートフィルタと同じ）
-        title: '所属',
-        dataIndex: 'departmentId',
-        key: 'departmentId',
-        fixed: 'left',
-        width: 160,
+        title: "所属",
+        dataIndex: "departmentId",
+        key: "departmentId",
+        fixed: "left",
+        width: 90,
+        ellipsis: true,
         filters: filterOptions.dept,
         filterMultiple: true,
         filteredValue: deptFilter.length > 0 ? deptFilter : null,
         // 行の絞り込みは visiblePersonnel 側で行うため、ここでは全行を表示する
         onFilter: () => true,
         // 所属列は部門名のみ表示する（部門IDは表示しない）
-        render: (v: string) =>
-          v ? departmentNameOf(departments, v) : '－',
+        render: (v: string) => (v ? departmentNameOf(departments, v) : "－"),
       },
     ];
 
     // 月グループ（例: 7月）→ 配下に週列
     monthGroups.forEach((g) => {
       cols.push({
-        title: <div className='month-head'>{g.label}</div>,
+        title: <div className="month-head">{g.label}</div>,
         key: g.key,
         children: g.weeks.map((w) => ({
           title: (
-            <div className='week-head'>
-              <div>{w.monday.format('M/D')}</div>
-              <div>〜 {w.sunday.format('M/D')}</div>
+            <div className="week-head">
+              <div>
+                {w.monday.format("M/D")}〜 {w.sunday.format("M/D")}
+              </div>
             </div>
           ),
           key: w.key,
-          width: 96,
-          align: 'center',
+          width: 200,
+          align: "center",
           // 列ヘッダーのフィルタ（Excel のオートフィルタと同じ絞り込み）。
           // その週に選択したプロジェクトを担当している要員だけを表示する。
           // 候補は他の列の絞り込み結果に追随する（自分の列の条件は除外）。
@@ -2303,7 +2294,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             // 社員番号が未入力の行には割当できない
             if (!row.employeeNo) {
               return (
-                <span className='ws-week-cell' title={messageInfo('W_KADOU_049')}>
+                <span
+                  className="ws-week-cell"
+                  title={messageInfo("W_KADOU_049")}
+                >
                   －
                 </span>
               );
@@ -2312,8 +2306,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             if (!isWeekActive(row, w.key)) {
               return (
                 <span
-                  className='ws-week-cell ws-week-cell-inactive'
-                  title={messageInfo('W_KADOU_050')}
+                  className="ws-week-cell ws-week-cell-inactive"
+                  title={messageInfo("W_KADOU_050")}
                 />
               );
             }
@@ -2323,16 +2317,16 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               const pid = assignment[row.employeeNo]?.[w.key];
               const prj = pid ? projectMap.get(pid) : undefined;
               const unpaidCell = isUnpaidAt(row.employeeNo, w.key);
-              const label = prj ? prj.abbr || prj.name : pid || '－';
+              const label = prj ? prj.abbr || prj.name : pid || "－";
               return (
                 <div
-                  className='ws-week-cell ws-week-cell-past'
-                  title={messageInfo('W_KADOU_051', [label])}
+                  className="ws-week-cell ws-week-cell-past"
+                  title={messageInfo("W_KADOU_051", [label])}
                   onContextMenu={(e) => openCellMenu(row.employeeNo, w.key, e)}
                 >
-                  <span className='cell-chip-text'>{label}</span>
+                  <span className="cell-chip-text">{label}</span>
                   {unpaidCell ? (
-                    <span className='ws-unpaid-badge ws-unpaid-badge-corner'>
+                    <span className="ws-unpaid-badge ws-unpaid-badge-corner">
                       BUFFER
                     </span>
                   ) : null}
@@ -2348,22 +2342,20 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               return (
                 <div
                   className={`ws-week-cell${
-                    unpaidCell ? ' ws-week-cell-unpaid' : ''
+                    unpaidCell ? " ws-week-cell-unpaid" : ""
                   }`}
-                  onContextMenu={(e) =>
-                    openCellMenu(row.employeeNo, w.key, e)
-                  }
+                  onContextMenu={(e) => openCellMenu(row.employeeNo, w.key, e)}
                   title={
                     unpaidCell
-                      ? 'BUFFER（契約外・非計費）'
+                      ? "BUFFER（契約外・非計費）"
                       : prj
-                      ? `${prj.abbr || prj.name}（ドラッグ / Shift+クリックで矩形選択）`
-                      : '未割当（右クリックでメニュー）'
+                        ? `${prj.abbr || prj.name}（ドラッグ / Shift+クリックで矩形選択）`
+                        : "未割当（右クリックでメニュー）"
                   }
                 >
                   <div
-                    className={`cell-chip${sel ? ' cell-chip-selected' : ''}${
-                      prj ? '' : ' cell-chip-empty'
+                    className={`cell-chip${sel ? " cell-chip-selected" : ""}${
+                      prj ? "" : " cell-chip-empty"
                     }`}
                     onMouseDown={(e) => {
                       if (!e.shiftKey) e.preventDefault();
@@ -2375,13 +2367,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                       if (dragStartRef.current) dragMovedRef.current = true;
                     }}
                   >
-                    <span className='cell-chip-text'>
-                      {prj ? prj.abbr || prj.name : '－'}
+                    <span className="cell-chip-text">
+                      {prj ? prj.abbr || prj.name : "－"}
                     </span>
-                    {sel ? <span className='cell-chip-mark'>✓</span> : null}
+                    {sel ? <span className="cell-chip-mark">✓</span> : null}
                   </div>
                   {unpaidCell ? (
-                    <span className='ws-unpaid-badge ws-unpaid-badge-corner'>
+                    <span className="ws-unpaid-badge ws-unpaid-badge-corner">
                       BUFFER
                     </span>
                   ) : null}
@@ -2408,11 +2400,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
     // 右端固定: 行削除と所属変更（異動）
     cols.push({
-      title: '操作',
-      key: 'rowAction',
-      fixed: 'right',
+      title: "操作",
+      key: "rowAction",
+      fixed: "right",
       width: 150,
-      align: 'center',
+      align: "center",
       render: (_, row) => {
         // 過年度は参照のみ。過去実績（保存済みデータ）がある行は削除できない
         const deleteBlocked =
@@ -2423,28 +2415,27 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           !!row.employeeNo &&
           (rowCountByEmployee.get(row.employeeNo) ?? 0) >= 2;
         const hasRemainingRows =
-          !!row.employeeNo &&
-          (rowCountByEmployee.get(row.employeeNo) ?? 0) > 1;
+          !!row.employeeNo && (rowCountByEmployee.get(row.employeeNo) ?? 0) > 1;
         const description = !row.employeeNo
-          ? messageInfo('W_KADOU_055')
+          ? messageInfo("W_KADOU_055")
           : hasRemainingRows
-          ? messageInfo('W_KADOU_056')
-          : messageInfo('W_KADOU_057');
+            ? messageInfo("W_KADOU_056")
+            : messageInfo("W_KADOU_057");
         return (
           <Space size={0}>
             {deleteBlocked ? (
               <Tooltip
                 title={
                   pastYear
-                    ? messageInfo('W_KADOU_053')
-                    : messageInfo('W_KADOU_052')
+                    ? messageInfo("W_KADOU_053")
+                    : messageInfo("W_KADOU_052")
                 }
               >
-                <span className='ws-disabled-action'>
+                <span className="ws-disabled-action">
                   <Button
-                    type='text'
+                    type="text"
                     danger
-                    size='small'
+                    size="small"
                     icon={<DeleteOutlined />}
                     disabled
                   >
@@ -2454,17 +2445,17 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               </Tooltip>
             ) : (
               <Popconfirm
-                title='行削除の確認'
+                title="行削除の確認"
                 description={description}
-                okText='削除'
-                cancelText='キャンセル'
+                okText="削除"
+                cancelText="キャンセル"
                 okButtonProps={{ danger: true }}
                 onConfirm={() => handleDeleteRow(row.key)}
               >
                 <Button
-                  type='text'
+                  type="text"
                   danger
-                  size='small'
+                  size="small"
                   icon={<DeleteOutlined />}
                 >
                   削除
@@ -2475,14 +2466,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               <Tooltip
                 title={
                   pastYear
-                    ? messageInfo('W_KADOU_053')
-                    : messageInfo('W_KADOU_054')
+                    ? messageInfo("W_KADOU_053")
+                    : messageInfo("W_KADOU_054")
                 }
               >
-                <span className='ws-disabled-action'>
+                <span className="ws-disabled-action">
                   <Button
-                    type='text'
-                    size='small'
+                    type="text"
+                    size="small"
                     icon={<SwapOutlined />}
                     disabled
                   >
@@ -2492,11 +2483,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               </Tooltip>
             ) : (
               <Button
-                type='text'
-                size='small'
+                type="text"
+                size="small"
                 icon={<SwapOutlined />}
                 disabled={!row.employeeNo}
-                title='所属変更（異動）'
+                title="所属変更（異動）"
                 onClick={() => openTransfer(row.key)}
               >
                 異動
@@ -2562,8 +2553,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   // そのため本体（tbody）の実高さを測り、その高さに合わせる。
   const [tableBodyHeight, setTableBodyHeight] = useState(0);
   useEffect(() => {
-    const body = tableWrapRef.current?.querySelector('.ant-table-body');
-    const tbody = body?.querySelector('tbody');
+    const body = tableWrapRef.current?.querySelector(".ant-table-body");
+    const tbody = body?.querySelector("tbody");
     if (!(tbody instanceof HTMLElement)) return;
     const measure = () => {
       // tbody はスクロール領域内でも自然な高さを持つ（表示上だけクリップされる）
@@ -2595,7 +2586,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     scrollToBottomRef.current = false;
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        const body = tableWrapRef.current?.querySelector('.ant-table-body');
+        const body = tableWrapRef.current?.querySelector(".ant-table-body");
         if (!(body instanceof HTMLElement)) return;
         body.scrollTop = body.scrollHeight;
       });
@@ -2604,13 +2595,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
   /** 表示期間ラベル（From/To 指定時は括り込み先の週で表示） */
   const rangeLabel = weeks.length
-    ? `${weeks[0].monday.format('YYYY/M/D')} 〜 ${weeks[
+    ? `${weeks[0].monday.format("YYYY/M/D")} 〜 ${weeks[
         weeks.length - 1
-      ].monday.format('YYYY/M/D')}`
-    : '（該当する週なし）';
+      ].monday.format("YYYY/M/D")}`
+    : "（該当する週なし）";
   // 空行（社員番号未入力）は「要員」に数えない（異動で2行になっても行数で数える）
   const visiblePersonCount = visiblePersonnel.filter(
-    (p) => p.employeeNo !== '',
+    (p) => p.employeeNo !== "",
   ).length;
   const summaryLabel = `表示範囲：${rangeLabel}（${weeks.length} / ${allWeeks.length} 週） ・ 要員表示 ${visiblePersonCount} 名 ・ 割当延べ ${rangeTotalAssignments} 人週`;
 
@@ -2632,26 +2623,26 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   };
 
   return (
-    <div className='ws-page'>
+    <div className="ws-page">
       {/* ヘッダー */}
-      <div className='ws-header'>
+      <div className="ws-header">
         <div>
           <Title level={4} style={{ margin: 0 }}>
             {year}年度　要員 週別 プロジェクト稼働管理
           </Title>
-          <Text type='secondary'>{summaryLabel}</Text>
+          <Text type="secondary">{summaryLabel}</Text>
         </div>
       </div>
 
       {/* ツールバー: 表示範囲は当年（1月1日の週 〜 12月31日の週）に固定 */}
-      <div className='ws-toolbar ws-toolbar-top'>
+      <div className="ws-toolbar ws-toolbar-top">
         <Space wrap>
-          <Tag color='green'>
+          <Tag color="green">
             表示範囲：{rangeLabel}（{weeks.length} / {allWeeks.length} 週）
           </Tag>
         </Space>
         <Space wrap>
-          {pastYear && <Tag color='default'>過年度は参照のみ</Tag>}
+          {pastYear && <Tag color="default">過年度は参照のみ</Tag>}
           <Button
             icon={<PlusOutlined />}
             onClick={handleAddRow}
@@ -2660,16 +2651,16 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             行追加
           </Button>
           <Button
-            type={selectMode ? 'primary' : 'default'}
+            type={selectMode ? "primary" : "default"}
             icon={<SelectOutlined />}
             onClick={() => toggleSelectMode(!selectMode)}
             disabled={pastYear}
           >
-            {selectMode ? '複数選択解除' : '複数選択'}
+            {selectMode ? "複数選択解除" : "複数選択"}
           </Button>
-          {dirty && <Tag color='orange'>未保存の変更あり</Tag>}
+          {dirty && <Tag color="orange">未保存の変更あり</Tag>}
           <Button
-            type={dirty ? 'primary' : 'default'}
+            type={dirty ? "primary" : "default"}
             icon={<SaveOutlined />}
             onClick={handleSave}
             disabled={!dirty || pastYear}
@@ -2680,22 +2671,22 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       </div>
 
       {/* 表示期間バー */}
-      <div className='ws-filter-bar'>
+      <div className="ws-filter-bar">
         <Space wrap size={10}>
-          <span className='filter-title'>表示期間</span>
+          <span className="filter-title">表示期間</span>
           <DatePicker
             value={rangeFrom}
             onChange={(d) => setRangeFrom(d ?? null)}
-            placeholder='From（未指定＝全期間）'
-            format='YYYY/M/D'
+            placeholder="From（未指定＝全期間）"
+            format="YYYY/M/D"
             allowClear
           />
-          <span className='filter-arrow'>〜</span>
+          <span className="filter-arrow">〜</span>
           <DatePicker
             value={rangeTo}
             onChange={(d) => setRangeTo(d ?? null)}
-            placeholder='To（未指定＝全期間）'
-            format='YYYY/M/D'
+            placeholder="To（未指定＝全期間）"
+            format="YYYY/M/D"
             allowClear
           />
           <Button
@@ -2706,9 +2697,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             全表示
           </Button>
         </Space>
-        <Text type='secondary' className='filter-hint'>
-          所属列・週列の列ヘッダーのフィルタ（漏斗）で表示する要員を絞り込めます（Excel と同じく列ごとの条件は AND）。
-          From/To で表示する週を絞り込めます（From/To とも任意）。
+        <Text type="secondary" className="filter-hint">
+          所属列・週列の列ヘッダーのフィルタ（漏斗）で表示する要員を絞り込めます（Excel
+          と同じく列ごとの条件は AND）。 From/To
+          で表示する週を絞り込めます（From/To とも任意）。
           「全表示」で表示期間とすべての列フィルタを解除できます。
           「行追加」した行は、次に列フィルタを適用するまで絞り込みの対象外として表示されます。
           過去の週（今週の月曜より前）は読み取り専用です。
@@ -2717,26 +2709,22 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
       {/* 複数セル選択 → 一括コピー/貼り付け バー */}
       {selectMode && (
-        <div className='ws-select-bar'>
+        <div className="ws-select-bar">
           <Space wrap>
-            <Tag color='blue'>選択中 {selectedCells.size} セル</Tag>
+            <Tag color="blue">選択中 {selectedCells.size} セル</Tag>
             <Select
               allowClear
-              placeholder='コピー元（貼り付ける内容）を選択'
+              placeholder="コピー元（貼り付ける内容）を選択"
               value={
                 clipboard === undefined
                   ? undefined
                   : clipboard === null
-                  ? CLEAR_VALUE
-                  : clipboard
+                    ? CLEAR_VALUE
+                    : clipboard
               }
               onChange={(v?: string) => {
                 setClipboard(
-                  v === undefined
-                    ? undefined
-                    : v === CLEAR_VALUE
-                    ? null
-                    : v,
+                  v === undefined ? undefined : v === CLEAR_VALUE ? null : v,
                 );
                 // 手動で選び直した場合は「無償支援」なしで貼り付ける
                 setPasteUnpaid(false);
@@ -2745,7 +2733,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               style={{ minWidth: 200 }}
             />
             <Button
-              type='primary'
+              type="primary"
               icon={<CopyOutlined />}
               disabled={selectedCells.size === 0 || clipboard === undefined}
               onClick={handlePasteToSelected}
@@ -2765,7 +2753,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 applyProjectToSelected(null);
                 message.success(
-                  messageInfo('I_KADOU_058', [selectedCells.size]),
+                  messageInfo("I_KADOU_058", [selectedCells.size]),
                 );
               }}
             >
@@ -2776,7 +2764,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 applyUnpaidToSelected(true);
                 message.success(
-                  messageInfo('I_KADOU_059', [assignedSelectedCount]),
+                  messageInfo("I_KADOU_059", [assignedSelectedCount]),
                 );
               }}
             >
@@ -2787,14 +2775,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 applyUnpaidToSelected(false);
                 message.success(
-                  messageInfo('I_KADOU_060', [assignedSelectedCount]),
+                  messageInfo("I_KADOU_060", [assignedSelectedCount]),
                 );
               }}
             >
               BUFFERを解除
             </Button>
             <Button
-              type='text'
+              type="text"
               disabled={selectedCells.size === 0}
               onClick={() => {
                 setSelectedCells(new Set());
@@ -2804,40 +2792,44 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               選択解除
             </Button>
           </Space>
-          <Text type='secondary'>
-            ※セルをドラッグで範囲選択（クリック=1セル ON/OFF / Shift+クリック=矩形選択）。
-            セルの右クリックメニューからも「BUFFER」を設定できます（貼り付けは BUFFER も引き継ぎます）。
+          <Text type="secondary">
+            ※セルをドラッグで範囲選択（クリック=1セル ON/OFF /
+            Shift+クリック=矩形選択）。
+            セルの右クリックメニューからも「BUFFER」を設定できます（貼り付けは
+            BUFFER も引き継ぎます）。
           </Text>
         </div>
       )}
 
       {/* 凡例 */}
-      <div className='ws-legend'>
-        <span className='legend-item'>{LEAVE_PROJECT_LABEL}</span>
-        <span className='legend-item'>未割当（－）</span>
+      <div className="ws-legend">
+        <span className="legend-item">{LEAVE_PROJECT_LABEL}</span>
+        <span className="legend-item">未割当（－）</span>
         <span
-          className='legend-item ws-legend-unpaid'
-          title='BUFFER（契約外・非計費）'
+          className="legend-item ws-legend-unpaid"
+          title="BUFFER（契約外・非計費）"
         >
           BUFFER
         </span>
-        <Text type='secondary'>　※セルでプロジェクト（略称）を選択します。</Text>
+        <Text type="secondary">
+          　※セルでプロジェクト（略称）を選択します。
+        </Text>
       </div>
 
       {/* グリッド本体 */}
       <div
         ref={tableWrapRef}
-        className={`ws-table-card${selectMode ? ' ws-table-card-select' : ''}`}
+        className={`ws-table-card${selectMode ? " ws-table-card-select" : ""}`}
       >
         <Table<Row>
           rowKey={(r) => r.key}
           columns={columns}
           dataSource={tableRows}
-          size='small'
+          size="small"
           pagination={false}
           rowClassName={(r) => {
-            if (r.employeeNo === '') return 'row-draft';
-            return leaveRowKeys.has(r.key) ? 'row-leave-planned' : '';
+            if (r.employeeNo === "") return "row-draft";
+            return leaveRowKeys.has(r.key) ? "row-leave-planned" : "";
           }}
           // 列ヘッダーフィルタ → 所属列（部署）・週列（プロジェクト）へ反映する
           onChange={(_pagination, filters) => {
@@ -2860,7 +2852,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               const next: Record<string, string[]> = {};
               weeks.forEach((w) => {
                 const raw = filters[w.key];
-                const vals = Array.isArray(raw) ? raw.map((v) => String(v)) : [];
+                const vals = Array.isArray(raw)
+                  ? raw.map((v) => String(v))
+                  : [];
                 if (vals.length > 0) next[w.key] = vals;
               });
               const same =
@@ -2885,20 +2879,21 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         />
       </div>
 
-      <div className='ws-legend'>
-        <Text type='secondary'>
-          凡例：各列は1週間（月曜〜日曜）。セルでプロジェクトを選択すると、その週の担当が登録されます（未来週は空欄 = 計画入力）。
+      <div className="ws-legend">
+        <Text type="secondary">
+          凡例：各列は1週間（月曜〜日曜）。セルでプロジェクトを選択すると、その週の担当が登録されます（未来週は空欄
+          = 計画入力）。
         </Text>
         <br />
-        <Text type='secondary'>
+        <Text type="secondary">
           {`※「${LEAVE_PROJECT_LABEL}」を選ぶと、その週から12月31日を含む週までを一括で「${LEAVE_PROJECT_LABEL}」に設定し、行をグレー表示します。`}
         </Text>
         <br />
-        <Text type='secondary'>
+        <Text type="secondary">
           ※「BUFFER（契約外・非計費）」は、セルの右クリックメニューまたは「複数選択」の一括ボタンで設定/解除できます（ピンクの斜紋＋「BUFFER」バッジで表示。プロジェクトを変更すると自動解除されます）。
         </Text>
         <br />
-        <Text type='secondary'>
+        <Text type="secondary">
           ※年途中で所属が変わる場合は、行の「異動」から新しい所属と適用開始週を指定してください。旧所属と新所属の2行に分かれ、期間外の週は入力できません。
         </Text>
       </div>
@@ -2906,29 +2901,29 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       {/* 所属変更（異動）ダイアログ */}
       <Modal
         open={!!transferRowKey}
-        title='所属変更（異動）'
-        okText='変更する'
-        cancelText='キャンセル'
+        title="所属変更（異動）"
+        okText="変更する"
+        cancelText="キャンセル"
         onOk={handleTransfer}
         onCancel={() => setTransferRowKey(null)}
       >
         {transferRow && (
-          <div className='ws-transfer-form'>
-            <div className='ws-transfer-row'>
-              <span className='ws-transfer-label'>対象</span>
+          <div className="ws-transfer-form">
+            <div className="ws-transfer-row">
+              <span className="ws-transfer-label">対象</span>
               <span>
-                {transferRow.employeeNo}{' '}
-                {employeeMaster.get(transferRow.employeeNo)?.name ?? ''}
+                {transferRow.employeeNo}{" "}
+                {employeeMaster.get(transferRow.employeeNo)?.name ?? ""}
                 （現在：
                 {departmentLabelOf(departments, transferRow.departmentId)}）
               </span>
             </div>
-            <div className='ws-transfer-row'>
-              <span className='ws-transfer-label'>新しい所属</span>
+            <div className="ws-transfer-row">
+              <span className="ws-transfer-label">新しい所属</span>
               <Select
                 value={transferDeptId}
                 onChange={setTransferDeptId}
-                placeholder='新しい所属を選択'
+                placeholder="新しい所属を選択"
                 style={{ width: 220 }}
                 options={departments
                   .filter((d) => d.departmentId !== transferRow.departmentId)
@@ -2938,8 +2933,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                   }))}
               />
             </div>
-            <div className='ws-transfer-row'>
-              <span className='ws-transfer-label'>適用開始週</span>
+            <div className="ws-transfer-row">
+              <span className="ws-transfer-label">適用開始週</span>
               <Select
                 value={transferWeekKey}
                 onChange={setTransferWeekKey}
@@ -2947,12 +2942,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                 options={transferWeekOptions}
               />
             </div>
-            <div className='ws-transfer-note'>
+            <div className="ws-transfer-note">
               ※適用開始週の前週までを旧所属、開始週からを新所属の行に分けます。
               期間外の週は空欄（編集不可）になります。
               異動週以降の既存の割当は、そのまま新所属の行に引き継がれます。
-              <br/>
-              <strong>保存すると異動が確定し、取り消すことはできません。</strong>
+              <br />
+              <strong>
+                保存すると異動が確定し、取り消すことはできません。
+              </strong>
             </div>
           </div>
         )}
@@ -2961,7 +2958,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       {/* セルの右クリックメニュー（無償支援の設定/解除・コピー・クリア） */}
       {cellMenu && (
         <div
-          className='ws-cell-menu'
+          className="ws-cell-menu"
           style={{ left: cellMenu.x, top: cellMenu.y }}
           onContextMenu={(e) => e.preventDefault()}
         >

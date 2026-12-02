@@ -59,7 +59,7 @@
 
 .week-head {
   text-align: center;
-  line-height: 1.3;
+  line-height: 2;
   font-size: 11px;
   color: #666;
   white-space: nowrap;
@@ -324,4 +324,9 @@
    水平スクロール時に覆えるよう、固定列の重なり順を上げる */
 .ws-page .ant-table-cell-fix-left {
   z-index: 5;
+}
+
+.ant-table-filter-dropdown {
+  width: 300px;
+  min-width: 100px;
 }
