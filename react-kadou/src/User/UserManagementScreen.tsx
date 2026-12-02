@@ -445,6 +445,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
           <div className="form-field">
             <span className="form-label">ユーザーID</span>
             <Input
+              autoComplete="new-userId"
               value={userId}
               placeholder="例：adm01"
               maxLength={5}
@@ -496,6 +497,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <span className="form-label">パスワード</span>
             <Input.Password
               placeholder="例：password123"
+              autoComplete="new-password"
               value={password}
               maxLength={PASSWORD_MAX_LENGTH}
               onChange={(e) => setPassword(e.target.value)}
