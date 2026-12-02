@@ -838,9 +838,9 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     const payload = {
       customer: form.customer.trim(),
       caseName: form.caseName.trim(),
-      // チーム / Subチーム は任意。空欄は DB 上 "-" として登録する
-      team: form.team.trim() || TEAM_EMPTY,
-      subTeam: form.subTeam.trim() || TEAM_EMPTY,
+      // チーム / Subチーム は任意。空欄は DB 上 NULL として登録する
+      team: form.team.trim() || undefined,
+      subTeam: form.subTeam.trim() || undefined,
       departmentId: form.departmentId,
       // 項目ID は任意入力（空欄可・重複可。主キーではない）
       projectCode: form.projectCode.trim(),

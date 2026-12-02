@@ -1816,36 +1816,63 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     }
   };
 
-  /** 選択した全セルに projectId（null=未割当）を書き込む
-   *  ※プロジェクトを変更したため「無償支援」は自動解除する */
+  /**
+   * 選択した全セルに projectId（null=未割当）を書き込む
+   *  ※プロジェクトを変更したため「無償支援」は自動解除する
+   *  ※「内・退職」の場合は、単一セル編集と同じく
+   *    選択した週から 12月31日（年末）を含む週までを一括設定する
+   */
   const applyProjectToSelected = useCallback(
     (projectId: string | null) => {
       if (selectedCells.size === 0) return;
-      setAssignment((prev) => {
-        const next: AssignmentMap = { ...prev };
-        selectedCells.forEach((key) => {
-          const { rowKey, weekKey } = parseCellKey(key);
-          // 過去週は変更しない
-          if (isPastWeek(weekKey, currentMonday)) return;
-          const employeeNo = employeeNoByRowKey.get(rowKey);
-          if (!employeeNo) return;
-          const cell = { ...(next[employeeNo] ?? {}) };
-          if (projectId === null) delete cell[weekKey];
-          else cell[weekKey] = projectId;
-          next[employeeNo] = cell;
-        });
-        return next;
-      });
+
+      // 社員ごとの書き込み対象週（「内・退職」は年末まで拡張する）
+      const targets = new Map<string, Set<string>>();
       selectedCells.forEach((key) => {
         const { rowKey, weekKey } = parseCellKey(key);
         // 過去週は変更しない
         if (isPastWeek(weekKey, currentMonday)) return;
         const employeeNo = employeeNoByRowKey.get(rowKey);
-        if (employeeNo) clearUnpaidAt(employeeNo, weekKey);
+        if (!employeeNo) return;
+        const weekKeys = targets.get(employeeNo) ?? new Set<string>();
+        weekKeys.add(weekKey);
+        if (projectId && projectId === leaveProjectKey) {
+          // 選択した週 〜 12月31日を含む週 までを一括設定
+          const startMonday = dayjs(weekKey);
+          const yearEndMonday = mondayOf(startMonday.endOf('year'));
+          buildWeekKeys(startMonday, yearEndMonday).forEach((k) =>
+            weekKeys.add(k),
+          );
+        }
+        targets.set(employeeNo, weekKeys);
+      });
+
+      setAssignment((prev) => {
+        const next: AssignmentMap = { ...prev };
+        targets.forEach((weekKeys, employeeNo) => {
+          const cell = { ...(next[employeeNo] ?? {}) };
+          weekKeys.forEach((weekKey) => {
+            if (projectId === null) delete cell[weekKey];
+            else cell[weekKey] = projectId;
+          });
+          next[employeeNo] = cell;
+        });
+        return next;
+      });
+      targets.forEach((weekKeys, employeeNo) => {
+        // プロジェクトを変更したため、対象週の「無償支援」は自動解除する
+        // （clearUnpaidAt が変更セルの記録も行う）
+        weekKeys.forEach((weekKey) => clearUnpaidAt(employeeNo, weekKey));
       });
       setDirty(true);
     },
-    [selectedCells, clearUnpaidAt, employeeNoByRowKey, currentMonday],
+    [
+      selectedCells,
+      clearUnpaidAt,
+      employeeNoByRowKey,
+      currentMonday,
+      leaveProjectKey,
+    ],
   );
 
   /** 選択セル（割当済みのみ）の「無償支援」を一括設定/解除する */
@@ -2126,9 +2153,6 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         title: (
           <div className='leave-head'>
             備考
-            <div className='leave-head-note'>
-              （社員所属≠案件所属の場合入力必要）
-            </div>
           </div>
         ),
         key: 'leavePlan',

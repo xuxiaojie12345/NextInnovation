@@ -17,8 +17,9 @@ from sqlalchemy.orm import Session
 # 操作者が指定されない場合のフォールバック（認証情報が取れないとき用）
 _DEFAULT_OP_USER = "ADMIN"
 
-# チーム / Subチーム は任意入力のため、未入力時は DB へ "-" を登録する
-# （空欄同士を同一とみなすため、NULL ではなく固定値にする）
+# チーム / Subチーム は任意入力。
+# 未入力（空欄）は DB へ NULL を登録するが、一意キー判定では空欄同士を
+# 同一とみなすため、比較時のみ固定値 "-" に置き換える。
 _EMPTY_TEAM = "-"
 
 # 文字列長の上限（DB 定義に合わせる）
@@ -185,14 +186,14 @@ def _norm(value) -> str:
     return "" if value is None else str(value).replace("\u3000", " ").strip()
 
 
-# チーム / Subチーム 用の正規化（未入力は "-" にする）。
-def _team_norm(value) -> str:
-    return _norm(value) or _EMPTY_TEAM
-
-
 # 重複判定（一意制約）用の正規化。
 def _key_norm(value) -> str:
     return _norm(value)
+
+
+# チーム / Subチーム の登録値（未入力は NULL にする）。
+def _team_value(value) -> str | None:
+    return _norm(value) or None
 
 
 # DB の文字列長を超えていないか検証する（超えていれば ValueError）。
@@ -279,8 +280,8 @@ def create_project(db: Session, year_id: str, data: dict, op_user: str = _DEFAUL
             "sys_project_id": sys_project_id,
             "customer": _norm(data.get("customer")),
             "case_name": _norm(data.get("caseName")),
-            "team": _team_norm(data.get("team")),
-            "sub_team": _team_norm(data.get("subTeam")),
+            "team": _team_value(data.get("team")),
+            "sub_team": _team_value(data.get("subTeam")),
             "department_id": _norm(data.get("departmentId")),
             "project_id": _norm(data.get("projectCode")) or None,
             "project_name": _norm(data.get("project_name")) or None,
@@ -297,8 +298,8 @@ def create_project(db: Session, year_id: str, data: dict, op_user: str = _DEFAUL
         "projectCode": data.get("projectCode") or "",
         "customer": data["customer"],
         "caseName": data["caseName"],
-        "team": _team_norm(data.get("team")),
-        "subTeam": _team_norm(data.get("subTeam")),
+        "team": _norm(data.get("team")),
+        "subTeam": _norm(data.get("subTeam")),
         "abbr": build_project_abbr(
             data["customer"],
             data["caseName"],
@@ -330,8 +331,8 @@ def update_project(
             "sys_project_id": sys_project_id,
             "customer": _norm(data.get("customer")),
             "case_name": _norm(data.get("caseName")),
-            "team": _team_norm(data.get("team")),
-            "sub_team": _team_norm(data.get("subTeam")),
+            "team": _team_value(data.get("team")),
+            "sub_team": _team_value(data.get("subTeam")),
             "department_id": _norm(data.get("departmentId")),
             "project_id": _norm(data.get("projectCode")) or None,
             "project_name": _norm(data.get("project_name")) or None,
@@ -610,8 +611,8 @@ def import_projects(
             {
                 "customer": _norm(row.customer),
                 "caseName": _norm(row.caseName),
-                "team": _team_norm(row.team),
-                "subTeam": _team_norm(row.subTeam),
+                "team": _team_value(row.team),
+                "subTeam": _team_value(row.subTeam),
                 # 部門マスタの ID を登録する（名称をそのまま登録しない）
                 "departmentId": department_id,
                 "projectCode": _norm(row.projectCode),
