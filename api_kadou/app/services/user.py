@@ -42,7 +42,7 @@ def create_user(db: Session, data: dict, op_user: str | None = _DEFAULT_OP_USER)
     if _get_user(db, data["userId"]) is not None:
         raise BusinessException(
             status_code=409,
-            message_id="E_KADOU_004",
+            message_id="E_KADOU_066",
             params=[data["userId"]],
         )
     db.execute(
@@ -78,7 +78,7 @@ def update_user(db: Session, user_id: str, data: dict, op_user: str | None = _DE
     )
     db.commit()
     if res.rowcount == 0:
-        raise BusinessException(status_code=404, message_id="E_KADOU_024")
+        raise BusinessException(status_code=404, message_id="E_KADOU_079")
     return _get_user(db, user_id)
 
 
@@ -88,7 +88,7 @@ def delete_user(db: Session, user_id: str) -> None:
     res = conn.execute(text(load_sql("user.sql", "delete")), {"user_id": user_id})
     db.commit()
     if res.rowcount == 0:
-        raise BusinessException(status_code=404, message_id="E_KADOU_024")
+        raise BusinessException(status_code=404, message_id="E_KADOU_079")
 
 
 # ユーザー単件を取得する

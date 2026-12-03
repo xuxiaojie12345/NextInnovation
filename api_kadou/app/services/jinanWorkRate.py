@@ -125,7 +125,7 @@ def _total_of(rows: list[dict]) -> dict:
 def _validate_year(year: str) -> str:
     value = (year or "").strip()
     if len(value) != _YEAR_LENGTH or not value.isdigit():
-        raise BusinessException(status_code=400, message_id="E_KADOU_026")
+        raise BusinessException(status_code=400, message_id="E_KADOU_081")
     return value
 
 
@@ -136,15 +136,15 @@ def _validate_week(value: str) -> str:
         return ""
     compact = week.replace("-", "")
     if len(compact) != 8 or not compact.isdigit():
-        raise BusinessException(status_code=400, message_id="E_KADOU_026")
+        raise BusinessException(status_code=400, message_id="E_KADOU_081")
     try:
         d = date(int(compact[0:4]), int(compact[4:6]), int(compact[6:8]))
     except ValueError:
         # '20261399' のような実在しない日付
-        raise BusinessException(status_code=400, message_id="E_KADOU_026") from None
+        raise BusinessException(status_code=400, message_id="E_KADOU_081") from None
     # 集計基準は週の月曜（week_start_date の意味と一致させる）
     if d.weekday() != 0:
-        raise BusinessException(status_code=400, message_id="E_KADOU_026")
+        raise BusinessException(status_code=400, message_id="E_KADOU_081")
     return d.strftime("%Y%m%d")
 
 

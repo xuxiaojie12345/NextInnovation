@@ -17,9 +17,9 @@
  * ・GET は 5xx / タイムアウト時に 1 回自動再試行する
  */
 
-import { httpRequest, SAVE_TIMEOUT_MS } from '../utils/http';
-import { isApiError } from '../utils/ApiError';
-import { apiErrorMessage } from '../utils/errorMessage';
+import { httpRequest, SAVE_TIMEOUT_MS } from "../utils/http";
+import { isApiError } from "../utils/ApiError";
+import { apiErrorMessage } from "../utils/errorMessage";
 
 /** プロジェクト（1件） */
 export interface ProjectApiInfo {
@@ -82,7 +82,7 @@ export interface ProjectImportApiRow {
  * これにより画面と API の文言定義を 1 か所に統一できる。
  */
 export interface ProjectImportWarning {
-  /** messages.ts のメッセージ ID（例：E_KADOU_067 / W_KADOU_001） */
+  /** messages.ts のメッセージ ID（例：E_KADOU_102 / W_KADOU_037） */
   messageId: string;
   /** messageId の位置引数（例：['顧客', 100]） */
   params?: Array<string | number>;
@@ -131,7 +131,7 @@ export class ProjectImportAbortedError extends Error {
 
   constructor(message: string, result: ProjectImportApiResult) {
     super(message);
-    this.name = 'ProjectImportAbortedError';
+    this.name = "ProjectImportAbortedError";
     this.result = result;
   }
 }
@@ -140,31 +140,26 @@ export class ProjectImportAbortedError extends Error {
  * プロジェクト API の共通リクエスト（タイムアウト / エラー正規化は httpRequest が行う）
  */
 interface ProjectRequest {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   /** 操作者 ID（更新者記録用の X-User-Id ヘッダー） */
   opUser?: string | null;
   body?: unknown;
 }
 
-async function request<T>(
-  url: string,
-  opts: ProjectRequest = {},
-): Promise<T> {
-  const method = opts.method ?? 'GET';
+async function request<T>(url: string, opts: ProjectRequest = {}): Promise<T> {
+  const method = opts.method ?? "GET";
   return httpRequest<T>(url, {
     method,
     body: opts.body,
     operatorId: opts.opUser,
     timeoutMs: SAVE_TIMEOUT_MS,
     // GET のみ 5xx / タイムアウト時に 1 回再試行する（ログイン画面の方針に合わせる）
-    retry: method === 'GET',
+    retry: method === "GET",
   });
 }
 
 /** 指定年度のプロジェクト一覧を取得する（GET /api/kadou/projects/{year}） */
-export async function fetchProjects(
-  year: number,
-): Promise<ProjectApiInfo[]> {
+export async function fetchProjects(year: number): Promise<ProjectApiInfo[]> {
   return request<ProjectApiInfo[]>(`/api/kadou/projects/${year}`);
 }
 
@@ -175,7 +170,7 @@ export async function createProject(
   opUser?: string | null,
 ): Promise<ProjectApiInfo> {
   return request<ProjectApiInfo>(`/api/kadou/projects/${year}`, {
-    method: 'POST',
+    method: "POST",
     opUser,
     body: data,
   });
@@ -194,7 +189,7 @@ export async function updateProject(
   return request<ProjectApiInfo>(
     `/api/kadou/projects/${year}/${encodeURIComponent(key)}`,
     {
-      method: 'PUT',
+      method: "PUT",
       opUser,
       body: data,
     },
@@ -205,13 +200,10 @@ export async function updateProject(
  * プロジェクトを削除する（DELETE /api/kadou/projects/{year}/{key}）。
  * key はシステム項目ID。
  */
-export async function deleteProject(
-  year: number,
-  key: string,
-): Promise<void> {
+export async function deleteProject(year: number, key: string): Promise<void> {
   await request<{ code: number }>(
     `/api/kadou/projects/${year}/${encodeURIComponent(key)}`,
-    { method: 'DELETE' },
+    { method: "DELETE" },
   );
 }
 
@@ -235,7 +227,7 @@ export async function importProjectRows(
     return await request<ProjectImportApiResult>(
       `/api/kadou/projects/import/${year}`,
       {
-        method: 'POST',
+        method: "POST",
         opUser: options.opUser,
         body: {
           rows,
@@ -260,11 +252,9 @@ export async function importProjectRows(
  * バックエンドは { code, message, params, detail, result } の形で返すため、
  * detail.result を探す（params に中止理由が入る）。
  */
-function extractAbortResult(
-  detail: unknown,
-): ProjectImportApiResult | null {
-  if (typeof detail !== 'object' || detail === null) return null;
+function extractAbortResult(detail: unknown): ProjectImportApiResult | null {
+  if (typeof detail !== "object" || detail === null) return null;
   const result = (detail as Record<string, unknown>).result;
-  if (typeof result !== 'object' || result === null) return null;
+  if (typeof result !== "object" || result === null) return null;
   return result as ProjectImportApiResult;
 }

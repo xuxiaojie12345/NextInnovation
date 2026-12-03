@@ -4,6 +4,18 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+from app.api.department import router as kadou_router
+from app.api.holiday import router as holiday_router
+from app.api.jinanWorkRate import router as stats_router
+from app.api.login import router as api_v1_router
+from app.api.personnel import router as personnel_router
+from app.api.project import router as project_router
+from app.api.user import router as user_router
+from app.api.workStatus import router as work_status_router
+from app.api.yearSelect import router as year_router
+from app.core.errors import code_from_status
+from app.core.logger import get_logger, setup_logging, trace_id_var
+from app.core.settings import BaseSettings, settings
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,21 +23,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
 from starlette.exceptions import HTTPException as StarletteHTTPException
-
-from app.core.logger import get_logger, setup_logging, trace_id_var
-from app.core.settings import BaseSettings
-from app.core.errors import code_from_status
-from app.api.login import router as api_v1_router
-from app.api.yearSelect import router as year_router
-from app.api.department import router as kadou_router
-from app.api.personnel import router as personnel_router
-from app.api.project import router as project_router
-from app.api.jinanWorkRate import router as stats_router
-from app.api.holiday import router as holiday_router
-from app.api.user import router as user_router
-from app.api.workStatus import router as work_status_router
-from app.core.settings import settings
-
 
 # 启动时初始化日志（幂等：控制台 + logs/app.log + logs/error.log）
 setup_logging(settings.LOG_LEVEL, settings.LOG_DIR)
@@ -50,6 +47,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 @app.middleware("http")
 async def trace_log_middleware(request: Request, call_next):
     """给每个请求分配 trace_id，记录请求开始/结束与耗时，响应头返回 X-Trace-Id。"""
@@ -59,7 +57,9 @@ async def trace_log_middleware(request: Request, call_next):
     start = time.perf_counter()
     logger.info(
         "リクエスト受付: method=%s path=%s client=%s",
-        request.method, request.url.path, request.client,
+        request.method,
+        request.url.path,
+        request.client,
     )
     try:
         response = await call_next(request)
@@ -67,7 +67,10 @@ async def trace_log_middleware(request: Request, call_next):
         response.headers["X-Trace-Id"] = trace_id
         logger.info(
             "リクエスト終了: method=%s path=%s status=%s elapsed=%.1fms",
-            request.method, request.url.path, response.status_code, elapsed_ms,
+            request.method,
+            request.url.path,
+            response.status_code,
+            elapsed_ms,
         )
         return response
     finally:
@@ -83,6 +86,7 @@ SYSTEM_ERROR_MESSAGES: dict[str, str] = {
     "E_KADOU_092": "稼働率統計の取得に失敗しました。しばらく経ってから再度お試しください。",
 }
 
+
 def _error_body(request: Request, *, code: str, message: str, detail=None) -> dict:
     """错误响应的公共字段（设计案 2.1 の契約）"""
     body: dict = {
@@ -96,14 +100,18 @@ def _error_body(request: Request, *, code: str, message: str, detail=None) -> di
         body["detail"] = detail
     return body
 
+
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     logger.warning(
         "HTTPエラー: method=%s path=%s status=%s detail=%s",
-        request.method, request.url.path, exc.status_code, exc.detail,
+        request.method,
+        request.url.path,
+        exc.status_code,
+        exc.detail,
     )
     message = str(exc.detail)
-    # detail が dict の場合は「業務 code と message」を展開する（例: {code: E_KADOU_001, message: ...}）
+    # detail が dict の場合は「業務 code と message」を展開する（例: {code: E_KADOU_064, message: ...}）
     detail_code = None
     message_id = None
     if isinstance(exc.detail, dict):
@@ -138,7 +146,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     logger.warning(
         "リクエスト検証エラー: method=%s path=%s errors=%s",
-        request.method, request.url.path, exc.errors(),
+        request.method,
+        request.url.path,
+        exc.errors(),
     )
     field_errors: dict = {}
     for err in exc.errors():
@@ -162,7 +172,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 async def integrity_exception_handler(request: Request, exc: IntegrityError):
     logger.warning(
         "DB整合性エラー: method=%s path=%s error=%s",
-        request.method, request.url.path, exc,
+        request.method,
+        request.url.path,
+        exc,
     )
     return JSONResponse(
         status_code=409,
@@ -184,7 +196,10 @@ async def db_connection_exception_handler(request: Request, exc: OperationalErro
     """
     logger.error(
         "DB接続エラー: method=%s path=%s error=%s",
-        request.method, request.url.path, exc, exc_info=True,
+        request.method,
+        request.url.path,
+        exc,
+        exc_info=True,
     )
     return JSONResponse(
         status_code=503,
@@ -206,7 +221,10 @@ async def db_schema_exception_handler(request: Request, exc: ProgrammingError):
     """
     logger.error(
         "DBスキーマエラー: method=%s path=%s error=%s",
-        request.method, request.url.path, exc, exc_info=True,
+        request.method,
+        request.url.path,
+        exc,
+        exc_info=True,
     )
     return JSONResponse(
         status_code=503,
@@ -227,7 +245,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     try:
         logger.error(
             "未処理例外: method=%s path=%s error=%s",
-            request.method, request.url.path, exc,
+            request.method,
+            request.url.path,
+            exc,
             exc_info=True,
         )
     finally:
@@ -241,9 +261,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         ),
         headers={"X-Trace-Id": trace_id},
     )
-    
+
 
 # ---- 前端日志上报接口：前端报错通过此接口传给后端落日志 ----
+
 
 class FrontLogItem(BaseModel):
     level: str = "info"  # error / warn / info
@@ -261,17 +282,26 @@ async def receive_front_log(item: FrontLogItem, request: Request):
     if item.level == "error":
         front_logger.error(
             "【前端报错】msg=%s stack=%s pageUrl=%s ua=%s front_trace_id=%s backend_trace_id=%s",
-            item.message, item.stack, item.url, item.user_agent, item.trace_id, backend_trace_id,
+            item.message,
+            item.stack,
+            item.url,
+            item.user_agent,
+            item.trace_id,
+            backend_trace_id,
         )
     elif item.level == "warn":
         front_logger.warning(
             "【前端警告】msg=%s pageUrl=%s front_trace_id=%s",
-            item.message, item.url, item.trace_id,
+            item.message,
+            item.url,
+            item.trace_id,
         )
     else:
         front_logger.info(
             "【前端日志】msg=%s pageUrl=%s front_trace_id=%s",
-            item.message, item.url, item.trace_id,
+            item.message,
+            item.url,
+            item.trace_id,
         )
     return {"code": 200, "msg": "ok"}
 

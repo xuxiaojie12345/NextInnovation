@@ -1,17 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Empty, Spin, Tag, Typography } from 'antd';
-import { CalendarOutlined, CheckCircleFilled } from '@ant-design/icons';
-import { AVAILABLE_YEARS } from '../WorkStatus/WorkStatusStore';
-import { fetchYearSelect } from './YearSelect.API';
-import { displayMessage } from '../utils/normalizeError';
-import { notifySystemError } from '../utils/systemError';
-import { messageInfo } from '../constants/messages';
-import type { YearSelectItem } from './YearSelect.API';
-import './YearSelectScreen.css';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, Button, Card, Empty, Spin, Tag, Typography } from "antd";
+import { CalendarOutlined, CheckCircleFilled } from "@ant-design/icons";
+import { AVAILABLE_YEARS } from "../WorkStatus/WorkStatusStore";
+import { fetchYearSelect } from "./YearSelect.API";
+import { displayMessage } from "../utils/normalizeError";
+import { notifySystemError } from "../utils/systemError";
+import { messageInfo } from "../constants/messages";
+import type { YearSelectItem } from "./YearSelect.API";
+import "./YearSelectScreen.css";
 import type {
   YearSelectItemView,
   YearSelectScreenProps,
-} from './YearSelectMode';
+} from "./YearSelectMode";
 
 const { Title, Text } = Typography;
 
@@ -31,14 +31,14 @@ const YearSelectScreen: React.FC<YearSelectScreenProps> = ({
   // ロード中フラグ
   const [loading, setLoading] = useState(true);
   // 取得エラーの表示メッセージ（空 = エラーなし）。設計案の起動時エラーに相当。
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   // 年度ごとのデータ概要（バックエンドから取得）
   const [summaries, setSummaries] = useState<YearSelectItemView[]>([]);
 
   /** バックエンドから年度概要を取得して画面状態を更新する（再試行時も呼ばれる） */
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setError("");
     try {
       const list = await fetchYearSelect();
       setSummaries(
@@ -54,9 +54,7 @@ const YearSelectScreen: React.FC<YearSelectScreenProps> = ({
       );
     } catch (err) {
       if (!notifySystemError(err)) {
-        setError(
-          displayMessage(err, messageInfo('E_KADOU_011')),
-        );
+        setError(displayMessage(err, messageInfo("E_KADOU_073")));
       }
     } finally {
       setLoading(false);
@@ -77,52 +75,56 @@ const YearSelectScreen: React.FC<YearSelectScreenProps> = ({
    * データが無い年は hasData=false（データ未準備の空カード）で表示する。
    */
   const viewYears = useMemo(() => {
-  const byYear = new Map(summaries.map((s) => [s.year, s]));
-  return AVAILABLE_YEARS.map((y) => {
-    const s = byYear.get(y);
-    return s
-      ? {
-          ...s,
-          hasData:
-            s.departmentCount + s.personnelCount + s.projectCount + s.holidayCount > 0,
-        }
-      : {
-          year: y,
-          departmentCount: 0,
-          personnelCount: 0,
-          projectCount: 0,
-          holidayCount: 0,
-          weekCount: 0,
-          hasData: false,
-        };
-  });
-}, [summaries]);
+    const byYear = new Map(summaries.map((s) => [s.year, s]));
+    return AVAILABLE_YEARS.map((y) => {
+      const s = byYear.get(y);
+      return s
+        ? {
+            ...s,
+            hasData:
+              s.departmentCount +
+                s.personnelCount +
+                s.projectCount +
+                s.holidayCount >
+              0,
+          }
+        : {
+            year: y,
+            departmentCount: 0,
+            personnelCount: 0,
+            projectCount: 0,
+            holidayCount: 0,
+            weekCount: 0,
+            hasData: false,
+          };
+    });
+  }, [summaries]);
 
   return (
-    <div className='screen-page'>
-      <div className='screen-header'>
+    <div className="screen-page">
+      <div className="screen-header">
         <div>
           <Title level={4} style={{ margin: 0 }}>
             年度選択
           </Title>
-          <Text type='secondary'>
+          <Text type="secondary">
             表示する年度を選んでください。部門・要員・プロジェクト・休日などのマスタ情報も年度ごとに切り替わります。
           </Text>
         </div>
-        <Tag color='green'>選択中：{selectedYear}年度</Tag>
+        <Tag color="green">選択中：{selectedYear}年度</Tag>
       </div>
 
-      <Card className='screen-card' style={{ marginTop: 12 }}>
+      <Card className="screen-card" style={{ marginTop: 12 }}>
         {error && summaries.length === 0 && !loading ? (
           // 設計案 4.5 / 5：年度一覧の取得失敗は画面内エラーとして全面表示し、再試行できる
-          <div className='year-error'>
+          <div className="year-error">
             <Alert
-              type='error'
+              type="error"
               showIcon
-              message={messageInfo('E_KADOU_011')}
+              message={messageInfo("E_KADOU_073")}
               description={error}
               action={
-                <Button size='small' onClick={load}>
+                <Button size="small" onClick={load}>
                   再試行
                 </Button>
               }
@@ -133,37 +135,39 @@ const YearSelectScreen: React.FC<YearSelectScreenProps> = ({
             {error && (
               // 既に表示済みデータがあり、再取得だけ失敗した場合はリストを維持して再試行を促す
               <Alert
-                type='error'
+                type="error"
                 showIcon
-                message={messageInfo('E_KADOU_023')}
+                message={messageInfo("E_KADOU_078")}
                 description={error}
                 action={
-                  <Button size='small' onClick={load}>
+                  <Button size="small" onClick={load}>
                     再試行
                   </Button>
                 }
                 style={{ marginBottom: 12 }}
               />
             )}
-            <div className='year-grid'>
+            <div className="year-grid">
               {viewYears.map((s) => {
                 const selected = s.year === selectedYear;
                 return (
                   <button
                     key={s.year}
-                    type='button'
-                    className={`year-card${selected ? ' year-card-selected' : ''}${
-                      s.hasData ? '' : ' year-card-empty'
+                    type="button"
+                    className={`year-card${selected ? " year-card-selected" : ""}${
+                      s.hasData ? "" : " year-card-empty"
                     }`}
                     onClick={() => onSelect(s.year)}
                   >
-                    <div className='year-card-head'>
+                    <div className="year-card-head">
                       <CalendarOutlined />
-                      <span className='year-card-year'>{s.year}</span>
-                      {selected && <CheckCircleFilled className='year-card-check' />}
+                      <span className="year-card-year">{s.year}</span>
+                      {selected && (
+                        <CheckCircleFilled className="year-card-check" />
+                      )}
                     </div>
                     {s.hasData ? (
-                      <ul className='year-card-body'>
+                      <ul className="year-card-body">
                         <li>部門 {s.departmentCount}</li>
                         <li>要員 {s.personnelCount}</li>
                         <li>項目 {s.projectCount}</li>
@@ -172,9 +176,9 @@ const YearSelectScreen: React.FC<YearSelectScreenProps> = ({
                       </ul>
                     ) : (
                       <Empty
-                        className='year-card-empty-body'
+                        className="year-card-empty-body"
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description='データ未準備'
+                        description="データ未準備"
                       />
                     )}
                   </button>
@@ -183,7 +187,7 @@ const YearSelectScreen: React.FC<YearSelectScreenProps> = ({
             </div>
           </Spin>
         )}
-        <Text type='secondary' className='year-note'>
+        <Text type="secondary" className="year-note">
           ※「データ未準備」の年度は中身が空（空白）で表示されます。
         </Text>
       </Card>

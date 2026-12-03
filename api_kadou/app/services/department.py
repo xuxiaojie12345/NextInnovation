@@ -30,7 +30,7 @@ def create_department(db: Session, year_id: str, data: dict, op_user: str | None
             },
         )
     except IntegrityError:
-        raise BusinessException(status_code=409, message_id="E_KADOU_022")
+        raise BusinessException(status_code=409, message_id="E_KADOU_077")
     db.commit()
     department_id = str(res.lastrowid)
     return {
@@ -65,7 +65,7 @@ def update_department(
     )
     db.commit()
     if res.rowcount == 0:
-        raise BusinessException(status_code=404, message_id="E_KADOU_024")
+        raise BusinessException(status_code=404, message_id="E_KADOU_079")
     return {
         "departmentId": department_id,
         "name": data["name"],
@@ -96,7 +96,7 @@ def delete_department(db: Session, year_id: str, department_id: str) -> None:
     if reasons:
         raise BusinessException(
             status_code=403,
-            message_id="E_KADOU_002",
+            message_id="E_KADOU_065",
             params=["・".join(reasons)],
         )
     conn = db.connection()
@@ -106,7 +106,7 @@ def delete_department(db: Session, year_id: str, department_id: str) -> None:
     )
     db.commit()
     if res.rowcount == 0:
-        raise BusinessException(status_code=404, message_id="E_KADOU_024")
+        raise BusinessException(status_code=404, message_id="E_KADOU_079")
 
 
 def _row_to_department(r) -> dict:

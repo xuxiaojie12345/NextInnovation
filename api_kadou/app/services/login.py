@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 def login(db: Session, user_id: str, password: str) -> LoginResponse:
     user = authenticate(db, user_id, password)
     if user is None:
-        raise BusinessException(status_code=401, message_id="E_KADOU_001")
+        raise BusinessException(status_code=401, message_id="E_KADOU_064")
     return user
 
 

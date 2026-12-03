@@ -88,7 +88,7 @@ class ProjectImportWarning(BaseModel):
           画面（react-kadou/src/constants/messages.ts）と文言を一元管理する。
     """
 
-    # messages.ts のメッセージ ID（例：E_KADOU_067 / W_KADOU_001）
+    # messages.ts のメッセージ ID（例：E_KADOU_102 / W_KADOU_037）
     messageId: str
     # messageId の位置引数（例：["顧客", 100]）
     params: list[Union[str, int]] = []

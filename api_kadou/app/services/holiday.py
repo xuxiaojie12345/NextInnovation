@@ -47,12 +47,12 @@ def add_holiday(
             },
         )
         if result.rowcount <= 0:
-            raise BusinessException(status_code=401, message_id="E_KADOU_015")
+            raise BusinessException(status_code=401, message_id="E_KADOU_074")
         db.commit()
     else:
         raise BusinessException(
             status_code=401,
-            message_id="E_KADOU_053",
+            message_id="E_KADOU_105",
             params=[f"{addHolidayRequest.data[0:4]}-{addHolidayRequest.data[4:6]}-{addHolidayRequest.data[6:8]}"],
         )
     return findby_holidays(db, year)
@@ -80,7 +80,7 @@ def update_holiday(
         },
     )
     if result.rowcount <= 0:
-        raise BusinessException(status_code=401, message_id="E_KADOU_016")
+        raise BusinessException(status_code=401, message_id="E_KADOU_075")
     db.commit()
     return findby_holidays(db, year)
 
@@ -91,7 +91,7 @@ def delete_holiday(db: Session, id: int, year: str) -> list[HolidaysResponse]:
     conn = db.connection()
     result = conn.execute(text(sql), {"holiday_id": id, "year_id": year})
     if result.rowcount <= 0:
-        raise BusinessException(status_code=401, message_id="E_KADOU_025")
+        raise BusinessException(status_code=401, message_id="E_KADOU_080")
     db.commit()
     return findby_holidays(db, year)
 
@@ -130,7 +130,7 @@ def import_holiday(
             {"year_id": addData[:4], "holiday_date": addData, "user_id": x_user_id},
         )
         if import_result.rowcount <= 0:
-            raise BusinessException(status_code=401, message_id="E_KADOU_026")
+            raise BusinessException(status_code=401, message_id="E_KADOU_081")
 
     # NOTE: 既に登録済みの日付は、一括読み込みのファイルに日付しか無いため
     #       名称・区分を変更しない（手動登録した内容を壊さない）。

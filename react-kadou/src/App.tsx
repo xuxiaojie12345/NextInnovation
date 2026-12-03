@@ -33,8 +33,15 @@ import {
   departmentNameOf,
   resolveDepartmentIdByName,
 } from "./Department/departmentUtils";
-import { AVAILABLE_YEARS, YearStore, currentYear } from "./WorkStatus/WorkStatusStore";
-import { WorkStatusPayload, kadouRepository } from "./WorkStatus/WorkStatus.API";
+import {
+  AVAILABLE_YEARS,
+  YearStore,
+  currentYear,
+} from "./WorkStatus/WorkStatusStore";
+import {
+  WorkStatusPayload,
+  kadouRepository,
+} from "./WorkStatus/WorkStatus.API";
 import {
   clearSession,
   loadSession,
@@ -187,7 +194,7 @@ function App() {
         if (cancelled) return;
         // DB 異常などのシステムエラーは異常画面へ遷移させる
         if (!notifySystemError(err)) {
-          message.error(apiErrorMessage(err, messageInfo("E_KADOU_011")));
+          message.error(apiErrorMessage(err, messageInfo("E_KADOU_073")));
         }
       });
     return () => {
@@ -523,7 +530,7 @@ function App() {
           currentUserId,
         )
         .then(() => {
-          message.success(messageInfo("I_KADOU_061", [selectedYear]));
+          message.success(messageInfo("I_KADOU_035", [selectedYear]));
           // 変更セルの version など最新状態を取得して画面へ反映する
           reloadYear();
         })
@@ -531,7 +538,7 @@ function App() {
           // DB 異常などのシステムエラーは異常画面へ遷移させる
           if (!notifySystemError(err)) {
             // 業務エラー（保存失敗・競合など）はメッセージ ID を翻訳して表示する
-            message.error(apiErrorMessage(err, messageInfo("E_KADOU_042")));
+            message.error(apiErrorMessage(err, messageInfo("E_KADOU_092")));
           }
           // 他のユーザーの更新などで保存できなかった場合は最新データへ戻す
           reloadYear();
@@ -580,7 +587,7 @@ function App() {
     const ids = new Set(store.departments.map((d) => String(d.departmentId)));
     const missing = wanted.filter((id) => !ids.has(String(id)));
     if (missing.length === 0) return;
-    message.warning(messageInfo("W_KADOU_047", [selectedYear]));
+    message.warning(messageInfo("W_KADOU_053", [selectedYear]));
   }, [currentUser, selectedYear, store.departments, activeView]);
 
   /** メニューキー → 画面の対応（メニューの並び順とは独立） */

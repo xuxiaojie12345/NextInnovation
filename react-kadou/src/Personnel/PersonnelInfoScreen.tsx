@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
@@ -10,24 +10,24 @@ import {
   Space,
   Typography,
   Upload,
-} from 'antd';
+} from "antd";
 import {
   CheckOutlined,
   DeleteOutlined,
   SearchOutlined,
   UploadOutlined,
-} from '@ant-design/icons';
-import { Department, Personnel } from '../WorkStatus/WorkStatusMode';
-import { departmentLabelOf } from '../Department/departmentUtils';
-import { normalizeLocation } from '../constants/options';
-import { fetchDepartments } from '../Department/DepartmentManagement.API';
+} from "@ant-design/icons";
+import { Department, Personnel } from "../WorkStatus/WorkStatusMode";
+import { departmentLabelOf } from "../Department/departmentUtils";
+import { normalizeLocation } from "../constants/options";
+import { fetchDepartments } from "../Department/DepartmentManagement.API";
 import {
   PERSONNEL_IMPORT_ACCEPT,
   PERSONNEL_IMPORT_FORMAT_HINT,
   PersonnelImportRow,
   parsePersonnelFile,
   validatePersonnelImportRows,
-} from './personnelImport';
+} from "./personnelImport";
 import {
   PersonnelDeleteResponse,
   PersonnelImportAbortedError,
@@ -38,11 +38,11 @@ import {
   fetchPersonnelInfo,
   importPersonnelRows,
   savePersonnel,
-} from './Personnel.API';
-import { notifySystemError } from '../utils/systemError';
-import { apiErrorMessage } from '../utils/errorMessage';
-import { messageInfo as t } from '../constants/messages';
-import type { PersonnelInfoScreenProps } from './PersonnelMode';
+} from "./Personnel.API";
+import { notifySystemError } from "../utils/systemError";
+import { apiErrorMessage } from "../utils/errorMessage";
+import { messageInfo as t } from "../constants/messages";
+import type { PersonnelInfoScreenProps } from "./PersonnelMode";
 
 const { Title, Text } = Typography;
 
@@ -128,20 +128,22 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   }, [year, active]);
 
   // 入力中の社員番号
-  const [employeeNo, setEmployeeNo] = useState('');
+  const [employeeNo, setEmployeeNo] = useState("");
   // 役割（編集可）
-  const [role, setRole] = useState('');
+  const [role, setRole] = useState("");
   // 名前（編集可）
-  const [name, setName] = useState('');
+  const [name, setName] = useState("");
   // 所属（編集可。部門マスタの departmentId）
   const [deptId, setDeptId] = useState<string | undefined>(undefined);
   // 一括読み込み：ファイル解析中フラグ
   const [importing, setImporting] = useState(false);
   // 一括読み込み：解析結果（プレビュー用。null = ダイアログ非表示）
-  const [importRows, setImportRows] = useState<PersonnelImportRow[] | null>(null);
+  const [importRows, setImportRows] = useState<PersonnelImportRow[] | null>(
+    null,
+  );
   // 一括読み込み：ファイル名 / 読み取り元 / 取り込まなかった行の警告
-  const [importFileName, setImportFileName] = useState('');
-  const [importSource, setImportSource] = useState('');
+  const [importFileName, setImportFileName] = useState("");
+  const [importSource, setImportSource] = useState("");
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   /**
    * 一括取り込みの事前検証（dryRun）結果。
@@ -177,7 +179,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
    * 入力欄の社員番号がこれと一致している間だけ「DB で確認済み」とみなす。
    * 入力内容が変わると無効になる（＝ボタンの表示が「保存する」に戻る）。
    */
-  const [verifiedNo, setVerifiedNo] = useState('');
+  const [verifiedNo, setVerifiedNo] = useState("");
   /** verifiedNo の社員番号が DB に存在したか（true: 更新／削除が可能） */
   const [verifiedExists, setVerifiedExists] = useState(false);
   /**
@@ -205,7 +207,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 取得できなかった場合は 0 件ではなく「-」を表示する（画面は操作可能なまま）
       // システムエラーはグローバル画面へ、業務エラーは画面内で通知する
       if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t('E_KADOU_036')));
+        message.error(apiErrorMessage(e, t("E_KADOU_088")));
       }
       setPersonnelCount(null);
     }
@@ -247,7 +249,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const resolveImportDepartment = useCallback(
     (row: PersonnelImportRow): PersonnelImportRow => {
       const normalize = (v: string | undefined) =>
-        (v ?? '').replace(/\u3000/g, ' ').trim().toLowerCase();
+        (v ?? "")
+          .replace(/\u3000/g, " ")
+          .trim()
+          .toLowerCase();
       const alias = normalize(row.departmentAlias);
       // 拠点は表記ゆれ（済南/JN・天津/TJ）を吸収してから比較する
       const loc = normalizeLocation(row.workLocation);
@@ -275,7 +280,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       }
       return {
         ...row,
-        department: '',
+        department: "",
         departmentId: undefined,
         departmentAutoMatched: false,
       };
@@ -295,7 +300,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   );
 
   /** 入力中の社員番号が、検索済みかつ DB に存在する要員か（更新／削除ボタンの表示に使用） */
-  const isVerified = verifiedNo !== '' && verifiedNo === employeeNo.trim();
+  const isVerified = verifiedNo !== "" && verifiedNo === employeeNo.trim();
   const isExisting = isVerified && verifiedExists;
 
   // --- 入力チェック -----------------------------------------------
@@ -317,7 +322,11 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
    *       また型（半角数字・半角英数など）では入力を制限しない
    *       （規定外の文字も入力でき、保存時に型チェックで知らせる）。
    */
-  const applyLimitedValue = (raw: string, max: number, commit: (v: string) => void) => {
+  const applyLimitedValue = (
+    raw: string,
+    max: number,
+    commit: (v: string) => void,
+  ) => {
     commit(raw.length > max ? raw.slice(0, max) : raw);
   };
 
@@ -328,11 +337,11 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 検索済みの社員番号と変わったら「確認済み」状態を解除する
       // （＝ボタンが「保存する」に戻り、削除ボタンも隠れる）
       if (v.trim() !== verifiedNo) {
-        setVerifiedNo('');
+        setVerifiedNo("");
         setVerifiedExists(false);
         // 社員番号が変わったら、前の社員の情報を残さないよう入力項目をクリアする
-        setRole('');
-        setName('');
+        setRole("");
+        setName("");
         setDeptId(undefined);
         // 所属は再入力できるよう活性に戻す
         setDeptLocked(false);
@@ -368,22 +377,22 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   }): string | null => {
     // 1) 社員番号：必須 → 5 桁以内の半角数字
     const no = employeeNo.trim();
-    if (!no) return t('E_KADOU_030');
-    if (!/^[0-9]{1,5}$/.test(no)) return t('E_KADOU_031');
+    if (!no) return t("E_KADOU_082");
+    if (!/^[0-9]{1,5}$/.test(no)) return t("E_KADOU_083");
 
     // 2) 役割：必須 → 6 桁以内の半角英数字
     const roleValue = role.trim();
-    if (!roleValue) return t('E_KADOU_032');
-    if (!/^[a-zA-Z0-9]{1,6}$/.test(roleValue)) return t('E_KADOU_033');
+    if (!roleValue) return t("E_KADOU_084");
+    if (!/^[a-zA-Z0-9]{1,6}$/.test(roleValue)) return t("E_KADOU_085");
 
     // 3) 名前：必須 → 20 文字以内
     const nameValue = name.trim();
-    if (!nameValue) return t('E_KADOU_034');
-    if (nameValue.length > INPUT_LIMITS.name) return t('E_KADOU_035');
+    if (!nameValue) return t("E_KADOU_086");
+    if (nameValue.length > INPUT_LIMITS.name) return t("E_KADOU_087");
 
     // 4) 所属：必須
     if (options.requireDepartment && !deptId) {
-      return t('W_KADOU_002', ['所属']);
+      return t("W_KADOU_038", ["所属"]);
     }
 
     return null;
@@ -412,7 +421,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const isDirty =
     original === null ||
     original.name !== name.trim() ||
-    original.role !== (role.trim() || '要員') ||
+    original.role !== (role.trim() || "要員") ||
     (!isExisting && original.deptId !== deptId);
 
   /** 所属を選択したとき（未選択の警告は送信時に弾窗で出す） */
@@ -422,12 +431,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
   /** 入力値を初期化 */
   const handleReset = () => {
-    setEmployeeNo('');
-    setRole('');
-    setName('');
+    setEmployeeNo("");
+    setRole("");
+    setName("");
     setDeptId(undefined);
     setDeptLocked(false);
-    setVerifiedNo('');
+    setVerifiedNo("");
     setVerifiedExists(false);
     setOriginal(null);
   };
@@ -457,7 +466,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       result = await deletePersonnel(no, year);
     } catch (e) {
       if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t('E_KADOU_040')));
+        message.error(apiErrorMessage(e, t("E_KADOU_090")));
       }
       return;
     } finally {
@@ -469,8 +478,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setDeleteTarget(null);
     message.success(
       result.deletedWeeklyCount > 0
-        ? t('I_KADOU_035', [no, result.deletedWeeklyCount])
-        : t('I_KADOU_010', [no]),
+        ? t("I_KADOU_016", [no, result.deletedWeeklyCount])
+        : t("I_KADOU_008", [no]),
     );
     // 人数の再取得は削除結果に影響しない（失敗しても削除成功の表示を維持する）
     void reloadPersonnelCount().catch(() => undefined);
@@ -485,12 +494,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const handleLookup = async (rawNo: string) => {
     const no = rawNo.trim();
     if (!no) {
-      showInputProblem(t('E_KADOU_030'));
+      showInputProblem(t("E_KADOU_082"));
       return;
     }
     // 形式チェック（5 桁の半角数字）。NG の場合は検索しない
     if (!/^[0-9]{1,5}$/.test(no)) {
-      showInputProblem(t('E_KADOU_031'));
+      showInputProblem(t("E_KADOU_083"));
       return;
     }
 
@@ -500,8 +509,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
       // 既存の要員 → 役割・名前・所属 を入力欄へ反映する
       setEmployeeNo(info.employeeNo || no);
-      setRole(info.role ?? '');
-      setName(info.name ?? '');
+      setRole(info.role ?? "");
+      setName(info.name ?? "");
       // 所属は部門マスタの ID で管理するため、部門名から ID へ変換する
       const deptId = info.department
         ? deptIdByName.get(info.department)
@@ -516,41 +525,41 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 注意：検索は入力チェック（形式）だけを行い、必須チェックは保存時に弾窗で出す。
       // 変更あり判定用に、検索時点の値をスナップショットしておく
       setOriginal({
-        name: (info.name ?? '').trim(),
-        role: (info.role ?? '').trim() || '要員',
+        name: (info.name ?? "").trim(),
+        role: (info.role ?? "").trim() || "要員",
         deptId,
       });
-      message.success(t('I_KADOU_005', [no]));
+      message.success(t("I_KADOU_005", [no]));
     } catch (e) {
       if (e instanceof PersonnelNotFoundError) {
         // 該当なし（404）→ 確認ダイアログは表示せず、メッセージだけを出す。
         // 所属は DB に存在しない社員の値なので解除し、新規登録できる状態にする
         // （ボタンは「保存する」になる）。
         Modal.confirm({
-            title: '社員番号が存在しません',
-            content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
-            okText: '追加する',
-            cancelText: 'キャンセル',
-            onOk: () => {
-                setVerifiedNo('');
-                setVerifiedExists(false);
-                setDeptLocked(false);
-                setDeptId(undefined);
-                setOriginal(null);
-                message.info(
-                   `社員番号「${no}」を新規追加します。役割・名前・所属を入力してください。`,
-                );
-            },
-        })
+          title: "社員番号が存在しません",
+          content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
+          okText: "追加する",
+          cancelText: "キャンセル",
+          onOk: () => {
+            setVerifiedNo("");
+            setVerifiedExists(false);
+            setDeptLocked(false);
+            setDeptId(undefined);
+            setOriginal(null);
+            message.info(
+              `社員番号「${no}」を新規追加します。役割・名前・所属を入力してください。`,
+            );
+          },
+        });
         return;
       }
       // DB 接続不可などのシステムエラー → 「未登録」と誤表示せず、エラーを明示する
-      setVerifiedNo('');
+      setVerifiedNo("");
       setVerifiedExists(false);
       setDeptLocked(false);
       setOriginal(null);
       if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t('E_KADOU_041')));
+        message.error(apiErrorMessage(e, t("E_KADOU_091")));
       }
     } finally {
       setSearching(false);
@@ -577,7 +586,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         {
           name: name.trim(),
           departmentId: selectedDeptId,
-          role: role.trim() || '要員',
+          role: role.trim() || "要員",
         },
         operatorId,
       );
@@ -587,7 +596,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         employeeNo: no,
         name: name.trim(),
         departmentId: selectedDeptId,
-        role: role.trim() || '要員',
+        role: role.trim() || "要員",
       });
 
       // 保存できたので「DB に存在する社員番号」として記録する
@@ -600,17 +609,15 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // 保存後の値を新しい基準値にする（次回の「変更なし」判定用）
       setOriginal({
         name: name.trim(),
-        role: role.trim() || '要員',
+        role: role.trim() || "要員",
         deptId,
       });
 
-      message.success(
-        isNew ? t('I_KADOU_011', [no]) : t('I_KADOU_012', [no]),
-      );
+      message.success(isNew ? t("I_KADOU_009", [no]) : t("I_KADOU_010", [no]));
       await reloadPersonnelCount();
     } catch (e) {
       if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t('E_KADOU_042')));
+        message.error(apiErrorMessage(e, t("E_KADOU_092")));
       }
     } finally {
       setSaving(false);
@@ -647,7 +654,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       if (!(e instanceof PersonnelNotFoundError)) {
         setSaving(false);
         if (!notifySystemError(e)) {
-          message.error(apiErrorMessage(e, t('E_KADOU_043')));
+          message.error(apiErrorMessage(e, t("E_KADOU_093")));
         }
         return;
       }
@@ -664,8 +671,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
           : undefined) ?? undefined;
       // NOTE: 登録済みの要員は所属を変更できないため、所属は比較対象に含めない
       const noChange =
-        name.trim() === (existing.name ?? '').trim() &&
-        (role.trim() || '要員') === ((existing.role ?? '').trim() || '要員');
+        name.trim() === (existing.name ?? "").trim() &&
+        (role.trim() || "要員") === ((existing.role ?? "").trim() || "要員");
 
       if (noChange) {
         // 入力内容を DB の値に揃えて「検索済み」状態に戻す
@@ -674,14 +681,14 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         // DB に存在する要員は所属を変更できない
         setDeptLocked(true);
         setOriginal({
-          name: (existing.name ?? '').trim(),
-          role: (existing.role ?? '').trim() || '要員',
+          name: (existing.name ?? "").trim(),
+          role: (existing.role ?? "").trim() || "要員",
           deptId: savedDeptId,
         });
         Modal.info({
-          title: '変更内容がありません',
-          content: t('I_KADOU_039', [no]),
-          okText: '閉じる',
+          title: "変更内容がありません",
+          content: t("I_KADOU_019", [no]),
+          okText: "閉じる",
         });
         return;
       }
@@ -694,10 +701,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       //       OK（更新する）を押したときだけ行う。ここで先に確定させると、
       //       キャンセルしても更新モードのまま残ってしまうため。
       Modal.confirm({
-        title: '社員番号は既に登録されています',
-        content: t('W_KADOU_034', [no, existing.name ?? '']),
-        okText: '更新する',
-        cancelText: 'キャンセル',
+        title: "社員番号は既に登録されています",
+        content: t("W_KADOU_044", [no, existing.name ?? ""]),
+        okText: "更新する",
+        cancelText: "キャンセル",
         onOk: () => {
           // DB の状態を検証結果として確定させる
           setVerifiedNo(no);
@@ -713,7 +720,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         // キャンセル：初期の登録（新規追加）状態を維持する。
         //         入力欄の内容と赤枠表示はそのまま残す。
         onCancel: () => {
-          setVerifiedNo('');
+          setVerifiedNo("");
           setVerifiedExists(false);
           setDeptLocked(false);
           setOriginal(null);
@@ -730,8 +737,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     //       意図せずレコードが復活してしまうため、削除ボタンと同じ「見つかりません」
     //       エラーを表示して中止する（勝手に追加しない）。
     if (isExisting) {
-      message.error(t('I_KADOU_006', [no]));
-      setVerifiedNo('');
+      message.error(t("I_KADOU_006", [no]));
+      setVerifiedNo("");
       setVerifiedExists(false);
       setDeptLocked(false);
       setOriginal(null);
@@ -754,7 +761,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     try {
       const parsed = await parsePersonnelFile(file);
       if (parsed.rows.length === 0) {
-        message.error(t('E_KADOU_048', [file.name]));
+        message.error(t("E_KADOU_095", [file.name]));
         return;
       }
 
@@ -792,7 +799,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       }
     } catch (e) {
       if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t('E_KADOU_044')));
+        message.error(apiErrorMessage(e, t("E_KADOU_094")));
       }
     } finally {
       setImporting(false);
@@ -804,8 +811,8 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setImportRows(null);
     setImportCheck(null);
     setImportWarnings([]);
-    setImportFileName('');
-    setImportSource('');
+    setImportFileName("");
+    setImportSource("");
   };
 
   /**
@@ -817,7 +824,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     // ファイル内に社員番号の重複がある → どちらを正とするか決められないため
     // ファイル全体を中止する（项目管理画面と同じ扱い）
     if (importAborted) {
-      message.error(t('W_KADOU_010'));
+      message.error(t("W_KADOU_042"));
       return;
     }
     // 不備が 1 件でもあれば取り込まない（プレビュー画面で「取り込む」を無効化済み）
@@ -836,30 +843,30 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
       // 取り込み結果（新規・更新の件数）を明示する
       Modal.success({
-        title: '一括読み込みが完了しました',
-        okText: '閉じる',
+        title: "一括読み込みが完了しました",
+        okText: "閉じる",
         content: (
-          <Space size='large' wrap>
+          <Space size="large" wrap>
             <Text>
-              新規{' '}
-              <Text strong style={{ color: '#389e0d' }}>
+              新規{" "}
+              <Text strong style={{ color: "#389e0d" }}>
                 {result.added}
-              </Text>{' '}
+              </Text>{" "}
               件
             </Text>
             <Text>
-              更新{' '}
-              <Text strong style={{ color: '#d48806' }}>
+              更新{" "}
+              <Text strong style={{ color: "#d48806" }}>
                 {result.updated}
-              </Text>{' '}
+              </Text>{" "}
               件
             </Text>
             {result.skipped > 0 && (
               <Text>
-                スキップ{' '}
-                <Text strong style={{ color: '#cf1322' }}>
+                スキップ{" "}
+                <Text strong style={{ color: "#cf1322" }}>
                   {result.skipped}
-                </Text>{' '}
+                </Text>{" "}
                 件
               </Text>
             )}
@@ -869,14 +876,14 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
       const warnings = [...importWarnings, ...result.warnings];
       if (result.skipped > 0 && warnings.length === 0) {
-        warnings.push(t('I_KADOU_037', [result.skipped]));
+        warnings.push(t("I_KADOU_018", [result.skipped]));
       }
       if (warnings.length > 0) {
         message.warning(
-          t('I_KADOU_036', [
+          t("I_KADOU_017", [
             warnings.length,
             warnings[0],
-            warnings.length > 1 ? ' ほか' : '',
+            warnings.length > 1 ? " ほか" : "",
           ]),
         );
       }
@@ -890,7 +897,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         return;
       }
       if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t('E_KADOU_044')));
+        message.error(apiErrorMessage(e, t("E_KADOU_094")));
       }
     } finally {
       setSubmittingImport(false);
@@ -915,7 +922,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     //       比較できるよう、必ず row.line を使う。
     const grouped = new Map<string, number[]>();
     importRows.forEach((r, i) => {
-      const key = (r.employeeNo ?? '').trim();
+      const key = (r.employeeNo ?? "").trim();
       if (!key) return;
       const lineNo = r.line ?? i + 1;
       const list = grouped.get(key) ?? [];
@@ -989,9 +996,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       if (importDuplicatedNos.has(r.employeeNo)) return;
       if (importFileDuplicates.lines.has(r.line ?? index + 1)) return;
       problems.push(
-        `${r.line ? `${r.line}行目：` : ''}社員番号「${r.employeeNo}」の所属を特定できません（所属部門「${
-          r.departmentAlias ?? ''
-        }」× 所属地「${r.workLocation ?? ''}」が部門マスタと一致しません）`,
+        `${r.line ? `${r.line}行目：` : ""}社員番号「${r.employeeNo}」の所属を特定できません（所属部門「${
+          r.departmentAlias ?? ""
+        }」× 所属地「${r.workLocation ?? ""}」が部門マスタと一致しません）`,
       );
     });
 
@@ -1000,32 +1007,28 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
     // 解析時の警告とバックエンドの不備が同じ内容のことがあるため重複を除く
     return Array.from(new Set(problems));
-  }, [
-    importRows,
-    importWarnings,
-    importDuplicatedNos,
-    importFileDuplicates,
-  ]);
+  }, [importRows, importWarnings, importDuplicatedNos, importFileDuplicates]);
 
   return (
-    <div className='screen-page'>
+    <div className="screen-page">
       {/* 画面ヘッダー */}
-      <div className='screen-header'>
+      <div className="screen-header">
         <div>
           <Title level={4} style={{ margin: 0 }}>
             {year}年度　要員情報
           </Title>
-          <Text type='secondary'>
+          <Text type="secondary">
             社員番号を入力すると、該当する要員の 役割・名前・所属 を表示します。
-            役割・名前は編集できますが、所属は新規登録時のみ選択でき、 変更は稼働表の「異動」で行います。
+            役割・名前は編集できますが、所属は新規登録時のみ選択でき、
+            変更は稼働表の「異動」で行います。
             存在しない社員番号は確認のうえで新規追加できます。
           </Text>
         </div>
       </div>
 
       {/* 社員情報（Excel / CSV）の一括読み込み（タイトルの下） */}
-      <div className='personnel-header-side'>
-        <Space size={8} wrap align='center'>
+      <div className="personnel-header-side">
+        <Space size={8} wrap align="center">
           <Text strong>社員情報</Text>
           <Upload
             accept={PERSONNEL_IMPORT_ACCEPT}
@@ -1038,36 +1041,41 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
               return false;
             }}
           >
-            <Button type='primary' icon={<UploadOutlined />} loading={importing}>
+            <Button
+              type="primary"
+              icon={<UploadOutlined />}
+              loading={importing}
+            >
               一括読み込む
             </Button>
           </Upload>
         </Space>
-        <Text type='secondary' className='personnel-import-hint'>
+        <Text type="secondary" className="personnel-import-hint">
           {PERSONNEL_IMPORT_FORMAT_HINT}
         </Text>
       </div>
 
       {/* 入力フォーム */}
       <Card
-        title='要員情報'
-        className='screen-card'
+        title="要員情報"
+        className="screen-card"
         extra={
-          <Text type='secondary'>
-            現在の登録要員数：{personnelCount === null ? '-' : personnelCount} 名
+          <Text type="secondary">
+            現在の登録要員数：{personnelCount === null ? "-" : personnelCount}{" "}
+            名
           </Text>
         }
       >
         <Space
-          direction='vertical'
-          style={{ width: '100%', maxWidth: 480 }}
-          size='middle'
+          direction="vertical"
+          style={{ width: "100%", maxWidth: 480 }}
+          size="middle"
         >
           <div>
-            <div className='form-label'>社員番号（必須）</div>
-            <Space.Compact style={{ width: '100%' }}>
+            <div className="form-label">社員番号（必須）</div>
+            <Space.Compact style={{ width: "100%" }}>
               <Input
-                placeholder='例：10001'
+                placeholder="例：10001"
                 value={employeeNo}
                 maxLength={INPUT_LIMITS.employeeNo}
                 onChange={(e) => handleEmployeeNoChange(e.target.value)}
@@ -1083,18 +1091,18 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
             </Space.Compact>
           </div>
           <div>
-            <div className='form-label'>役割（必須）</div>
+            <div className="form-label">役割（必須）</div>
             <Input
-              placeholder='例：T11E03'
+              placeholder="例：T11E03"
               value={role}
               maxLength={INPUT_LIMITS.role}
               onChange={(e) => handleRoleChange(e.target.value)}
             />
           </div>
           <div>
-            <div className='form-label'>名前（必須）</div>
+            <div className="form-label">名前（必須）</div>
             <Input
-              placeholder='例：山田 花子'
+              placeholder="例：山田 花子"
               value={name}
               maxLength={INPUT_LIMITS.name}
               onChange={(e) => handleNameChange(e.target.value)}
@@ -1102,41 +1110,41 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
             />
           </div>
           <div>
-            <div className='form-label'>所属（必須）</div>
+            <div className="form-label">所属（必須）</div>
             {/*
               検索（または社員番号変更時の自動検索）で DB に存在した要員は
               所属の変更を禁止してグレーアウトする。
               DB に存在しない社員番号の場合は、新規登録のため選択できる。
             */}
             <Select
-              placeholder={loadingDepartments ? '所属を読み込み中...' : '所属を選択'}
+              placeholder={
+                loadingDepartments ? "所属を読み込み中..." : "所属を選択"
+              }
               value={deptId}
               onChange={handleDeptChange}
               loading={loadingDepartments}
               notFoundContent={
-                loadingDepartments ? '読み込み中...' : '部門が登録されていません'
+                loadingDepartments
+                  ? "読み込み中..."
+                  : "部門が登録されていません"
               }
               options={departments.map((d) => ({
                 value: d.departmentId,
                 label: departmentLabelOf(departments, d.departmentId),
               }))}
               disabled={deptLocked}
-              style={{ width: '100%' }}
+              style={{ width: "100%" }}
             />
-            {!deptLocked &&
-              !loadingDepartments &&
-              departments.length === 0 && (
-                <Text
-                  type='danger'
-                  style={{ fontSize: 12, marginTop: 4, display: 'block' }}
-                >
-                  {departmentsError
-                    ? t('E_KADOU_036')
-                    : t('E_KADOU_037')}
-                </Text>
-              )}
+            {!deptLocked && !loadingDepartments && departments.length === 0 && (
+              <Text
+                type="danger"
+                style={{ fontSize: 12, marginTop: 4, display: "block" }}
+              >
+                {departmentsError ? t("E_KADOU_088") : t("E_KADOU_089")}
+              </Text>
+            )}
             {deptLocked && (
-              <Text type='secondary' style={{ fontSize: 12 }}>
+              <Text type="secondary" style={{ fontSize: 12 }}>
                 所属は稼働表の「異動」でのみ変更できます。
               </Text>
             )}
@@ -1144,14 +1152,14 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
           <Space wrap>
             <Button
-              type={isExisting && !isDirty ? 'default' : 'primary'}
+              type={isExisting && !isDirty ? "default" : "primary"}
               icon={<CheckOutlined />}
               loading={saving}
               onClick={() => void handleSubmit()}
             >
-              {isExisting ? '更新する' : '保存する'}
+              {isExisting ? "更新する" : "保存する"}
             </Button>
-            <Button type='text' onClick={handleReset}>
+            <Button type="text" onClick={handleReset}>
               クリア
             </Button>
             {isExisting && (
@@ -1166,9 +1174,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
       <Modal
         open={importRows !== null}
-        title='社員情報の一括読み込み'
-        okText='取り込む'
-        cancelText='中止'
+        title="社員情報の一括読み込み"
+        okText="取り込む"
+        cancelText="中止"
         confirmLoading={submittingImport}
         okButtonProps={{
           // 中止（ファイル内重複など）の場合は 1 件も取り込めないため押せないようにする
@@ -1179,26 +1187,26 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         width={560}
       >
         {importRows && (
-          <Space direction='vertical' style={{ width: '100%' }} size='middle'>
-            <Text type='secondary'>
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <Text type="secondary">
               {importFileName}（{importSource}）
             </Text>
-            <Space size='large' wrap>
+            <Space size="large" wrap>
               <Text>
                 総件数 <Text strong>{importRows.length}</Text> 件
               </Text>
               <Text>
-                新規予定{' '}
-                <Text strong style={{ color: '#389e0d' }}>
+                新規予定{" "}
+                <Text strong style={{ color: "#389e0d" }}>
                   {importCounts.added}
-                </Text>{' '}
+                </Text>{" "}
                 件
               </Text>
               <Text>
-                更新予定{' '}
-                <Text strong style={{ color: '#d48806' }}>
+                更新予定{" "}
+                <Text strong style={{ color: "#d48806" }}>
                   {importCounts.updated}
-                </Text>{' '}
+                </Text>{" "}
                 件
               </Text>
             </Space>
@@ -1207,22 +1215,22 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
               // NOTE: 「不備が N 件あります」のようなまとめ文言は出さず、
               //       行ごとのエラー内容だけを表示する。
               <Alert
-                type='error'
+                type="error"
                 showIcon
                 description={
-                  <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                  <div style={{ maxHeight: 300, overflow: "auto" }}>
                     <ul style={{ margin: 0, paddingLeft: 18 }}>
                       {importProblems.map((p) => (
                         <li key={p}>{p}</li>
                       ))}
                     </ul>
                     <Text
-                      type='danger'
+                      type="danger"
                       style={{
-                        display: 'block',
+                        display: "block",
                         marginTop: 8,
                         paddingTop: 8,
-                        borderTop: '1px solid #f0f0f0',
+                        borderTop: "1px solid #f0f0f0",
                         fontSize: 12,
                       }}
                     >
@@ -1233,9 +1241,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
               />
             ) : (
               <Alert
-                type='info'
+                type="info"
                 showIcon
-                message='取り込み可能です'
+                message="取り込み可能です"
                 description={
                   importCounts.updated > 0
                     ? `社員番号が既に登録されている行（${importCounts.updated} 件）は 名前・役割 を更新し（所属は変更しません）、残りの ${importCounts.added} 件は新規追加します。中止した場合は 1 件も反映されません。`
@@ -1250,9 +1258,9 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       {/* 削除確認：対象の社員と、当年度の稼働データも削除される旨を表示する */}
       <Modal
         open={deleteTarget !== null}
-        title='要員の削除'
-        okText='削除'
-        cancelText='キャンセル'
+        title="要員の削除"
+        okText="削除"
+        cancelText="キャンセル"
         okButtonProps={{ danger: true }}
         confirmLoading={deleting}
         onOk={() => void handleDeleteConfirmed()}
@@ -1264,9 +1272,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         <div>
           <div style={{ marginBottom: 8, fontWeight: 600 }}>
             社員番号「{deleteTarget?.employeeNo}」
-            {deleteTarget?.name ? `（${deleteTarget.name}）` : ''} を削除します。
+            {deleteTarget?.name ? `（${deleteTarget.name}）` : ""}{" "}
+            を削除します。
           </div>
-          {t('W_KADOU_036')}
+          {t("W_KADOU_045")}
         </div>
       </Modal>
     </div>

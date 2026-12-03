@@ -51,7 +51,7 @@ def import_project_rows(
             detail={
                 "code": "KADOU_CONFLICT",
                 # 業務コード：フロントは messageId として t() で翻訳する
-                "message": "E_KADOU_060",
+                "message": "E_KADOU_104",
                 # 中止理由は {0} で埋め込めるよう位置引数で返す
                 "params": [result.abortReason] if result.abortReason else [],
                 "detail": "business",
@@ -70,8 +70,8 @@ def register_project(
     op_user: str | None = None,
 ) -> dict:
     data = payload.model_dump()
-    _require_text(data.get("customer"), "E_KADOU_061")
-    _require_text(data.get("caseName"), "E_KADOU_062")
+    _require_text(data.get("customer"), "E_KADOU_096")
+    _require_text(data.get("caseName"), "E_KADOU_097")
 
     # 一意キー (顧客/案件/チーム/Subチーム) が既存データと一致する場合は登録しない
     if project_key_exists(
@@ -82,7 +82,7 @@ def register_project(
         data.get("team"),
         data.get("subTeam"),
     ):
-        raise BusinessException(status_code=409, message_id="E_KADOU_066")
+        raise BusinessException(status_code=409, message_id="E_KADOU_101")
 
     try:
         return create_project(db, year_id, data, op_user or _DEFAULT_OP_USER)
@@ -91,7 +91,7 @@ def register_project(
         raise _length_error(str(e))
     except IntegrityError:
         db.rollback()
-        raise BusinessException(status_code=409, message_id="E_KADOU_066")
+        raise BusinessException(status_code=409, message_id="E_KADOU_101")
 
 
 # プロジェクトを更新し、更新後の内容を返す
@@ -102,10 +102,10 @@ def modify_project(
     payload: ProjectSaveRequest,
     op_user: str | None = None,
 ) -> dict:
-    sys_project_id = _require_text(key, "E_KADOU_063")
+    sys_project_id = _require_text(key, "E_KADOU_098")
     data = payload.model_dump()
-    _require_text(data.get("customer"), "E_KADOU_061")
-    _require_text(data.get("caseName"), "E_KADOU_062")
+    _require_text(data.get("customer"), "E_KADOU_096")
+    _require_text(data.get("caseName"), "E_KADOU_097")
 
     # 一意キーが「他の」既存データと一致する場合は更新しない
     if project_key_exists(
@@ -117,7 +117,7 @@ def modify_project(
         data.get("subTeam"),
         exclude_sys_id=sys_project_id,
     ):
-        raise BusinessException(status_code=409, message_id="E_KADOU_066")
+        raise BusinessException(status_code=409, message_id="E_KADOU_101")
 
     try:
         updated = update_project(db, year_id, sys_project_id, data, op_user or _DEFAULT_OP_USER)
@@ -125,18 +125,18 @@ def modify_project(
         raise _length_error(str(e))
     except IntegrityError:
         db.rollback()
-        raise BusinessException(status_code=409, message_id="E_KADOU_059")
+        raise BusinessException(status_code=409, message_id="E_KADOU_103")
 
     if updated is None:
-        raise BusinessException(status_code=404, message_id="E_KADOU_064")
+        raise BusinessException(status_code=404, message_id="E_KADOU_099")
     return updated
 
 
 # プロジェクトを削除する
 def remove_project(db: Session, year_id: str, key: str) -> ProjectDeleteResult:
-    sys_project_id = _require_text(key, "E_KADOU_063")
+    sys_project_id = _require_text(key, "E_KADOU_098")
     if not delete_project(db, year_id, sys_project_id):
-        raise BusinessException(status_code=404, message_id="E_KADOU_064")
+        raise BusinessException(status_code=404, message_id="E_KADOU_099")
     return ProjectDeleteResult(code=0)
 
 
@@ -366,27 +366,27 @@ def _validate(row) -> dict | None:
 
     # 顧客（必須・桁数）
     if not _norm(row.customer):
-        return warn("W_KADOU_001", ["顧客"])
+        return warn("W_KADOU_037", ["顧客"])
     if len(_norm(row.customer)) > _MAX_CUSTOMER:
-        return warn("E_KADOU_067", ["顧客", _MAX_CUSTOMER])
+        return warn("E_KADOU_102", ["顧客", _MAX_CUSTOMER])
 
     # 案件（必須・桁数）
     if not _norm(row.caseName):
-        return warn("W_KADOU_001", ["案件"])
+        return warn("W_KADOU_037", ["案件"])
     if len(_norm(row.caseName)) > _MAX_CASE_NAME:
-        return warn("E_KADOU_067", ["案件", _MAX_CASE_NAME])
+        return warn("E_KADOU_102", ["案件", _MAX_CASE_NAME])
 
     # 任意項目（桁数のみ）
     if len(_norm(row.team)) > _MAX_TEAM:
-        return warn("E_KADOU_067", ["チーム", _MAX_TEAM])
+        return warn("E_KADOU_102", ["チーム", _MAX_TEAM])
     if len(_norm(row.subTeam)) > _MAX_SUB_TEAM:
-        return warn("E_KADOU_067", ["Subチーム", _MAX_SUB_TEAM])
+        return warn("E_KADOU_102", ["Subチーム", _MAX_SUB_TEAM])
     if len(_norm(row.department)) > _MAX_DEPARTMENT_NAME:
-        return warn("E_KADOU_067", ["所属部門", _MAX_DEPARTMENT_NAME])
+        return warn("E_KADOU_102", ["所属部門", _MAX_DEPARTMENT_NAME])
     if len(_norm(row.projectCode)) > _MAX_PROJECT_ID:
-        return warn("E_KADOU_067", ["項目ID", _MAX_PROJECT_ID])
+        return warn("E_KADOU_102", ["項目ID", _MAX_PROJECT_ID])
     if len(_norm(row.project_name)) > _MAX_PROJECT_NAME:
-        return warn("E_KADOU_067", ["Project名称", _MAX_PROJECT_NAME])
+        return warn("E_KADOU_102", ["Project名称", _MAX_PROJECT_NAME])
 
     return None
 
@@ -649,4 +649,4 @@ def _require_text(value: str | None, message_id: str) -> str:
 
 # 文字数超過などの入力不備を業務エラーにする（詳細文は params で渡す）。
 def _length_error(message: str):
-    return BusinessException(status_code=400, message_id="E_KADOU_065", params=[message])
+    return BusinessException(status_code=400, message_id="E_KADOU_100", params=[message])

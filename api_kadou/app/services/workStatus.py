@@ -304,7 +304,7 @@ def transfer_personnel(
             },
         )
     except IntegrityError:
-        raise BusinessException(status_code=409, message_id="E_KADOU_087")
+        raise BusinessException(status_code=409, message_id="E_KADOU_125")
     db.commit()
     if res.rowcount == 0:
         return None
@@ -461,7 +461,7 @@ def _verify_deleted_baselines(db: Session, year: str, baselines, sql_rows: str) 
                 want.idoubi or "",
             )
             if key not in current:
-                raise BusinessException(status_code=409, message_id="E_KADOU_090")
+                raise BusinessException(status_code=409, message_id="E_KADOU_128")
 
 
 # ============================================================
@@ -550,9 +550,9 @@ def _delete_weekly_of_deleted(db: Session, year: str, deleted_employee_nos, rena
                 {"year_id": year, "employee_no": no},
             )
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_085")
+            raise BusinessException(status_code=409, message_id="E_KADOU_123")
         if (res.rowcount or 0) != expected:
-            raise BusinessException(status_code=409, message_id="E_KADOU_085")
+            raise BusinessException(status_code=409, message_id="E_KADOU_123")
     return deleted_nos
 
 
@@ -619,9 +619,9 @@ def _rebuild_missing_weeks(
                 },
             )
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_083")
+            raise BusinessException(status_code=409, message_id="E_KADOU_121")
         if res.rowcount is None or res.rowcount <= 0:
-            raise BusinessException(status_code=409, message_id="E_KADOU_083")
+            raise BusinessException(status_code=409, message_id="E_KADOU_121")
         existing_weeks.add(week_start)
 
 
@@ -659,7 +659,7 @@ def _apply_changed_cells(
                 },
             )
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_084")
+            raise BusinessException(status_code=409, message_id="E_KADOU_122")
         if (res.rowcount or 0) > 0:
             continue
         if cell.version is not None:
@@ -688,9 +688,9 @@ def _apply_changed_cells(
                     },
                 )
             except IntegrityError:
-                raise BusinessException(status_code=409, message_id="E_KADOU_083")
+                raise BusinessException(status_code=409, message_id="E_KADOU_121")
             if res.rowcount is None or res.rowcount <= 0:
-                raise BusinessException(status_code=409, message_id="E_KADOU_083")
+                raise BusinessException(status_code=409, message_id="E_KADOU_121")
 
 
 # 行の有効期間ごとに週割当の所属部門IDを同期する。
@@ -723,7 +723,7 @@ def _sync_week_departments(
                 },
             )
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_084")
+            raise BusinessException(status_code=409, message_id="E_KADOU_122")
 
 
 # 員番号変更の旧番号：週次データは削除せず UNASSIGN に戻す。
@@ -745,7 +745,7 @@ def _clear_renamed_assignments(
                 },
             )
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_084")
+            raise BusinessException(status_code=409, message_id="E_KADOU_122")
 
 
 # ============================================================
@@ -857,10 +857,10 @@ def _sync_personnel_transfer(
         # 画面の下書きに社員が残っている場合は週次データだけが作られて
         # しまうため、エラーにして再読み込みを促す。
         if emp_rows:
-            raise BusinessException(status_code=409, message_id="E_KADOU_089")
+            raise BusinessException(status_code=409, message_id="E_KADOU_127")
         # 全行削除の保存：削除対象の要員マスタが DB に無い＝削除件数が
         # 一致しないため、黙って成功にせず削除失敗として扱う
-        raise BusinessException(status_code=409, message_id="E_KADOU_088")
+        raise BusinessException(status_code=409, message_id="E_KADOU_126")
 
     ordered = sorted(emp_rows, key=lambda r: r.activeFrom or "")
     specs = _personnel_transfer_specs(ordered, current, new_department, is_renumber_target)
@@ -882,10 +882,10 @@ def _sync_personnel_transfer(
             {"year_id": year, "employee_no": employee_no},
         )
     except IntegrityError:
-        raise BusinessException(status_code=409, message_id="E_KADOU_088")
+        raise BusinessException(status_code=409, message_id="E_KADOU_126")
     if (res.rowcount or 0) != len(current):
         # 削除件数が SELECT した件数と一致しない（他のユーザーによる変更など）
-        raise BusinessException(status_code=409, message_id="E_KADOU_088")
+        raise BusinessException(status_code=409, message_id="E_KADOU_126")
     for idx, (dept, idoubi, idou_flag) in enumerate(specs):
         try:
             conn = db.connection()
@@ -907,10 +907,10 @@ def _sync_personnel_transfer(
                 },
             )
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_086")
+            raise BusinessException(status_code=409, message_id="E_KADOU_124")
         count = res.rowcount
         if count is None or count <= 0:
-            raise BusinessException(status_code=409, message_id="E_KADOU_086")
+            raise BusinessException(status_code=409, message_id="E_KADOU_124")
 
 
 # ============================================================
@@ -947,9 +947,9 @@ def _apply_leave_plans(
             conn = db.connection()
             res = conn.execute(text(sql_update), params)
         except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_091")
+            raise BusinessException(status_code=409, message_id="E_KADOU_129")
         if (res.rowcount or 0) <= 0:
-            raise BusinessException(status_code=409, message_id="E_KADOU_091")
+            raise BusinessException(status_code=409, message_id="E_KADOU_129")
 
 
 # DB の INT などから文字列へ（設計上 departmentId 等は文字列で返す）。

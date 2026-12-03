@@ -107,7 +107,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
       } catch (err) {
         if (!notifySystemError(err)) {
           if (alive)
-            message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
+            message.error(apiErrorMessage(err, messageInfo("E_KADOU_076")));
         }
       } finally {
         if (alive) setLoading(false);
@@ -161,7 +161,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
         handleResetForm();
       } catch (err) {
         if (!notifySystemError(err)) {
-          message.error(apiErrorMessage(err, messageInfo("E_KADOU_022")));
+          message.error(apiErrorMessage(err, messageInfo("E_KADOU_077")));
         }
       } finally {
         setSaving(false);
@@ -174,11 +174,11 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   const handleSubmit = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      message.warning(messageInfo("W_KADOU_001", ["名称"]));
+      message.warning(messageInfo("W_KADOU_037", ["名称"]));
       return;
     }
     if (!location) {
-      message.warning(messageInfo("W_KADOU_002", ["拠点"]));
+      message.warning(messageInfo("W_KADOU_038", ["拠点"]));
       return;
     }
     if (saving) return;
@@ -214,7 +214,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
       handleResetForm();
     } catch (err) {
       if (!notifySystemError(err)) {
-        message.error(apiErrorMessage(err, messageInfo("E_KADOU_022")));
+        message.error(apiErrorMessage(err, messageInfo("E_KADOU_077")));
       }
     } finally {
       setSaving(false);

@@ -142,7 +142,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   /** 追加 or 更新（日付・名称は必須 / 同一日付は登録不可） */
   const handleSubmit = () => {
     if (!newDate) {
-      message.warning(messageInfo("W_KADOU_007"));
+      message.warning(messageInfo("W_KADOU_041"));
       return;
     }
 
@@ -157,7 +157,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
         .then((data) => {
           setHolidays(data);
           handleResetForm();
-          message.success(messageInfo("I_KADOU_016", [formatDate(date)]));
+          message.success(messageInfo("I_KADOU_011", [formatDate(date)]));
         })
         .catch((error) => {
           isApiError(error);
@@ -175,7 +175,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
         .then((data) => {
           setHolidays(data);
           handleResetForm();
-          message.success(messageInfo("I_KADOU_017", [formatDate(date)]));
+          message.success(messageInfo("I_KADOU_012", [formatDate(date)]));
         })
         .catch((error) => {
           if (!notifySystemError(error)) {
@@ -201,7 +201,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
       HolidayDeleteApi(year, row.id)
         .then((data) => {
           setHolidays(data);
-          message.success(messageInfo("I_KADOU_018", [formatDate(row.date)]));
+          message.success(messageInfo("I_KADOU_013", [formatDate(row.date)]));
           handleResetForm();
         })
         .catch((error) => {
@@ -227,7 +227,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    message.success(messageInfo("I_KADOU_009", [sortedHolidays.length]));
+    message.success(messageInfo("I_KADOU_007", [sortedHolidays.length]));
   };
 
   /**
@@ -246,7 +246,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 result.warnings.length > 1 ? " ほか" : ""
               }）`
             : "";
-        message.error(messageInfo("E_KADOU_056", [file.name, detail]));
+        message.error(messageInfo("E_KADOU_107", [file.name, detail]));
         return;
       }
 
@@ -259,8 +259,8 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
       if (!notifySystemError(e)) {
         message.error(
           e instanceof Error
-            ? messageInfo("E_KADOU_044") + e.message
-            : messageInfo("E_KADOU_044"),
+            ? messageInfo("E_KADOU_094") + e.message
+            : messageInfo("E_KADOU_094"),
         );
       }
     } finally {

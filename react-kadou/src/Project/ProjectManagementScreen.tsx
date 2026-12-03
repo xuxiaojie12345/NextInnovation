@@ -207,10 +207,10 @@ const validateField = (
     const required = REQUIRED_FIELDS.find(([k]) => k === key);
     if (required && !value.trim()) {
       const label = required[1];
-      // 文言は messages.ts に集約する（入力＝W_KADOU_001 / 選択＝W_KADOU_002）
+      // 文言は messages.ts に集約する（入力＝W_KADOU_037 / 選択＝W_KADOU_038）
       return key === "departmentId"
-        ? t("W_KADOU_002", [label])
-        : t("W_KADOU_001", [label]);
+        ? t("W_KADOU_038", [label])
+        : t("W_KADOU_037", [label]);
     }
   }
 
@@ -798,7 +798,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
           prev.filter((p) => p.projectId !== row.projectId),
         );
         setEditingKey((prev) => (prev === row.projectId ? null : prev));
-        message.success(t("I_KADOU_040", [projectAbbrLabel(row)]));
+        message.success(t("I_KADOU_020", [projectAbbrLabel(row)]));
         clearForm();
       } catch (e) {
         // システムエラー（5xx / タイムアウト / ネットワーク断）は異常画面へ遷移させる
@@ -863,13 +863,13 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         setProjects((prev) =>
           prev.map((p) => (p.projectId === editingKey ? values : p)),
         );
-        message.success(t("I_KADOU_041", [projectAbbrLabel(values)]));
+        message.success(t("I_KADOU_021", [projectAbbrLabel(values)]));
       } else {
         // 新規登録（システム項目ID はサーバー側で採番）
         const created = await createProject(year, payload, operatorId);
         const values = toProjectFromApi(created);
         setProjects((prev) => [...prev, values]);
-        message.success(t("I_KADOU_042", [projectAbbrLabel(values)]));
+        message.success(t("I_KADOU_022", [projectAbbrLabel(values)]));
       }
       handleResetForm();
     } catch (e) {
@@ -901,7 +901,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                 parsed.warnings.length > 1 ? LABELS.more : ""
               }）`
             : "";
-        message.error(t("E_KADOU_048", [file.name]) + detail);
+        message.error(t("E_KADOU_095", [file.name]) + detail);
         return;
       }
 
@@ -997,11 +997,11 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       return;
     }
     if (importAborted) {
-      message.error(t("W_KADOU_010"));
+      message.error(t("W_KADOU_042"));
       return;
     }
     if (importCounts.willAdd === 0 && importCounts.updated === 0) {
-      message.info(t("W_KADOU_011"));
+      message.info(t("W_KADOU_043"));
       return;
     }
     setSubmittingImport(true);
@@ -1048,7 +1048,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       const warnings = [...importWarnings, ...formatWarningDetails(result)];
       if (warnings.length > 0) {
         message.warning(
-          t("I_KADOU_047", [
+          t("I_KADOU_023", [
             warnings.length,
             warnings[0],
             warnings.length > 1 ? LABELS.more : "",

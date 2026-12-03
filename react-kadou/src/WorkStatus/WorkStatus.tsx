@@ -621,7 +621,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (no === "") {
         // 異動中の 2 行は空にできない（行削除で対応）
         if (myRows.length > 1) {
-          message.error(messageInfo("E_KADOU_070"));
+          message.error(messageInfo("E_KADOU_108"));
           return false;
         }
         // 業務データ（割当・BUFFER）がある場合は空にできない
@@ -630,7 +630,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           hasWorkData(currentNo, assignment, unpaid) ||
           hasWorkData(currentNo, savedBaseline.assignment, savedBaseline.unpaid)
         ) {
-          message.error(messageInfo("E_KADOU_071"));
+          message.error(messageInfo("E_KADOU_109"));
           return false;
         }
         setDraftRows((prev) =>
@@ -661,13 +661,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         } else {
           // DB 異常などのシステムエラーは異常画面へ遷移させる
           if (!notifySystemError(e)) {
-            message.error(messageInfo("E_KADOU_072"));
+            message.error(messageInfo("E_KADOU_110"));
           }
           return false;
         }
       }
       if (!master) {
-        message.warning(messageInfo("W_KADOU_040", [no]));
+        message.warning(messageInfo("W_KADOU_046", [no]));
         return false;
       }
 
@@ -680,12 +680,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         myRows.some((my) => periodsOverlap(my, target)),
       );
       if (conflict) {
-        message.error(messageInfo("E_KADOU_073", [no]));
+        message.error(messageInfo("E_KADOU_111", [no]));
         return false;
       }
       // 同一社員の行は 1 年度につき最大 2 行（異動 1 回）
       if (targetRows.length + myRows.length > 2) {
-        message.error(messageInfo("E_KADOU_074", [no]));
+        message.error(messageInfo("E_KADOU_112", [no]));
         return false;
       }
 
@@ -779,7 +779,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     // 追加した行（表の最下部）が見えるようスクロールする
     scrollToBottomRef.current = true;
     setDirty(true);
-    message.success(messageInfo("I_KADOU_050"));
+    message.success(messageInfo("I_KADOU_024"));
   }, [nextRowKey, pastYear]);
 
   /**
@@ -914,7 +914,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       });
       setDirty(true);
       message.success(
-        messageInfo(isLastRowOfEmployee ? "I_KADOU_051" : "I_KADOU_052"),
+        messageInfo(isLastRowOfEmployee ? "I_KADOU_025" : "I_KADOU_026"),
       );
     },
     [draftRows, pastYear],
@@ -924,12 +924,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const handleSave = useCallback(() => {
     // 過年度は参照のみ
     if (pastYear) {
-      message.error(messageInfo("E_KADOU_075"));
+      message.error(messageInfo("E_KADOU_113"));
       return;
     }
     // 社員番号が空の行があると保存できない（マスタ未登録の行は表示できない）
     if (draftRows.some((r) => r.employeeNo === "")) {
-      message.error(messageInfo("E_KADOU_076"));
+      message.error(messageInfo("E_KADOU_114"));
       return;
     }
 
@@ -1162,14 +1162,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (pastYear) return;
       const row = draftRows.find((r) => r.key === rowKey);
       if (!row?.employeeNo) {
-        message.warning(messageInfo("W_KADOU_041"));
+        message.warning(messageInfo("W_KADOU_047"));
         return;
       }
       // 同一社員は 1 年度につき 1 回まで（すでに 2 行なら異動できない）
       if (
         draftRows.filter((r) => r.employeeNo === row.employeeNo).length >= 2
       ) {
-        message.error(messageInfo("E_KADOU_077"));
+        message.error(messageInfo("E_KADOU_115"));
         return;
       }
       const firstWeek = row.activeFrom ?? allWeeks[0]?.key ?? "";
@@ -1181,7 +1181,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           w.key >= currentMonday,
       );
       if (candidates.length === 0) {
-        message.warning(messageInfo("W_KADOU_042"));
+        message.warning(messageInfo("W_KADOU_048"));
         return;
       }
       const initial =
@@ -1201,29 +1201,29 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (!row) return;
     // 同一社員は 1 年度につき 1 回まで
     if (draftRows.filter((r) => r.employeeNo === row.employeeNo).length >= 2) {
-      message.error(messageInfo("E_KADOU_077"));
+      message.error(messageInfo("E_KADOU_115"));
       return;
     }
     if (!transferDeptId) {
-      message.error(messageInfo("E_KADOU_078"));
+      message.error(messageInfo("E_KADOU_116"));
       return;
     }
     if (!transferWeekKey) {
-      message.error(messageInfo("E_KADOU_079"));
+      message.error(messageInfo("E_KADOU_117"));
       return;
     }
     const firstWeek = row.activeFrom ?? allWeeks[0]?.key ?? "";
     if (transferWeekKey <= firstWeek) {
-      message.error(messageInfo("E_KADOU_080"));
+      message.error(messageInfo("E_KADOU_118"));
       return;
     }
     if (row.activeTo && transferWeekKey > row.activeTo) {
-      message.error(messageInfo("E_KADOU_081"));
+      message.error(messageInfo("E_KADOU_119"));
       return;
     }
     // 適用開始週は今週の月曜以降のみ（過去週には異動できない）
     if (transferWeekKey < currentMonday) {
-      message.error(messageInfo("E_KADOU_082"));
+      message.error(messageInfo("E_KADOU_120"));
       return;
     }
     const prevWeekKey = dayjs(transferWeekKey)
@@ -1259,7 +1259,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     setTransferRowKey(null);
     setDirty(true);
     message.success(
-      messageInfo("I_KADOU_053", [
+      messageInfo("I_KADOU_027", [
         row.employeeNo,
         deptName,
         dayjs(transferWeekKey).format("YYYY/M/D"),
@@ -1607,7 +1607,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (!personId) return;
       // 過去週は変更できない（念のためのガード）
       if (isPastWeek(weekKey, currentMonday)) {
-        message.warning(messageInfo("W_KADOU_043"));
+        message.warning(messageInfo("W_KADOU_049"));
         return;
       }
       const from = weeks.findIndex((w) => w.key === weekKey);
@@ -1934,7 +1934,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /** 選択セルからコピー（先頭セルの値。未割当なら「未割当」扱い。無償支援も引き継ぐ） */
   const handleCopyFromSelected = useCallback(() => {
     if (selectedCells.size === 0) {
-      message.warning(messageInfo("W_KADOU_044"));
+      message.warning(messageInfo("W_KADOU_050"));
       return;
     }
     let value: string | null = null;
@@ -1954,20 +1954,20 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     setPasteUnpaid(unpaidFlag);
     const label = value
       ? (projectMap.get(value)?.abbr ?? value)
-      : messageInfo("I_KADOU_062");
+      : messageInfo("I_KADOU_036");
     message.info(
-      messageInfo(unpaidFlag ? "I_KADOU_055" : "I_KADOU_054", [label]),
+      messageInfo(unpaidFlag ? "I_KADOU_029" : "I_KADOU_028", [label]),
     );
   }, [selectedCells, assignment, projectMap, isUnpaidAt, employeeNoByRowKey]);
 
   /** コピーしたプロジェクト（と無償支援）を選択セルすべてへ貼り付け */
   const handlePasteToSelected = useCallback(() => {
     if (selectedCells.size === 0) {
-      message.warning(messageInfo("W_KADOU_045"));
+      message.warning(messageInfo("W_KADOU_051"));
       return;
     }
     if (clipboard === undefined) {
-      message.warning(messageInfo("W_KADOU_046"));
+      message.warning(messageInfo("W_KADOU_052"));
       return;
     }
     applyProjectToSelected(clipboard);
@@ -1975,10 +1975,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (withUnpaid) applyUnpaidToSelected(true);
     const label =
       clipboard === null
-        ? messageInfo("I_KADOU_062")
+        ? messageInfo("I_KADOU_036")
         : (projectMap.get(clipboard)?.abbr ?? clipboard);
     message.success(
-      messageInfo(withUnpaid ? "I_KADOU_057" : "I_KADOU_056", [
+      messageInfo(withUnpaid ? "I_KADOU_031" : "I_KADOU_030", [
         selectedCells.size,
         label,
       ]),
@@ -2099,9 +2099,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         setPasteUnpaid(flag);
         const label = v
           ? (projectMap.get(v)?.abbr ?? v)
-          : messageInfo("I_KADOU_062");
+          : messageInfo("I_KADOU_036");
         message.info(
-          messageInfo(flag ? "I_KADOU_055" : "I_KADOU_054", [label]),
+          messageInfo(flag ? "I_KADOU_029" : "I_KADOU_028", [label]),
         );
       } else if (key === "clear") {
         setAssignmentAt(personId, weekKey, null);
@@ -2211,8 +2211,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               <Tooltip
                 title={
                   pastYear
-                    ? messageInfo("W_KADOU_053")
-                    : messageInfo("W_KADOU_048")
+                    ? messageInfo("W_KADOU_059")
+                    : messageInfo("W_KADOU_054")
                 }
               >
                 <span className="ws-employee-no-locked">{row.employeeNo}</span>
@@ -2293,7 +2293,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               return (
                 <span
                   className="ws-week-cell"
-                  title={messageInfo("W_KADOU_049")}
+                  title={messageInfo("W_KADOU_055")}
                 >
                   －
                 </span>
@@ -2304,7 +2304,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               return (
                 <span
                   className="ws-week-cell ws-week-cell-inactive"
-                  title={messageInfo("W_KADOU_050")}
+                  title={messageInfo("W_KADOU_056")}
                 />
               );
             }
@@ -2318,7 +2318,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               return (
                 <div
                   className="ws-week-cell ws-week-cell-past"
-                  title={messageInfo("W_KADOU_051", [label])}
+                  title={messageInfo("W_KADOU_057", [label])}
                   onContextMenu={(e) => openCellMenu(row.employeeNo, w.key, e)}
                 >
                   <span className="cell-chip-text">{label}</span>
@@ -2414,18 +2414,18 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         const hasRemainingRows =
           !!row.employeeNo && (rowCountByEmployee.get(row.employeeNo) ?? 0) > 1;
         const description = !row.employeeNo
-          ? messageInfo("W_KADOU_055")
+          ? messageInfo("W_KADOU_061")
           : hasRemainingRows
-            ? messageInfo("W_KADOU_056")
-            : messageInfo("W_KADOU_057");
+            ? messageInfo("W_KADOU_062")
+            : messageInfo("W_KADOU_063");
         return (
           <Space size={0}>
             {deleteBlocked ? (
               <Tooltip
                 title={
                   pastYear
-                    ? messageInfo("W_KADOU_053")
-                    : messageInfo("W_KADOU_052")
+                    ? messageInfo("W_KADOU_059")
+                    : messageInfo("W_KADOU_058")
                 }
               >
                 <span className="ws-disabled-action">
@@ -2463,8 +2463,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               <Tooltip
                 title={
                   pastYear
-                    ? messageInfo("W_KADOU_053")
-                    : messageInfo("W_KADOU_054")
+                    ? messageInfo("W_KADOU_059")
+                    : messageInfo("W_KADOU_060")
                 }
               >
                 <span className="ws-disabled-action">
@@ -2750,7 +2750,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 applyProjectToSelected(null);
                 message.success(
-                  messageInfo("I_KADOU_058", [selectedCells.size]),
+                  messageInfo("I_KADOU_032", [selectedCells.size]),
                 );
               }}
             >
@@ -2761,7 +2761,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 applyUnpaidToSelected(true);
                 message.success(
-                  messageInfo("I_KADOU_059", [assignedSelectedCount]),
+                  messageInfo("I_KADOU_033", [assignedSelectedCount]),
                 );
               }}
             >
@@ -2772,7 +2772,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 applyUnpaidToSelected(false);
                 message.success(
-                  messageInfo("I_KADOU_060", [assignedSelectedCount]),
+                  messageInfo("I_KADOU_034", [assignedSelectedCount]),
                 );
               }}
             >

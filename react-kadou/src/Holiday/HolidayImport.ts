@@ -154,20 +154,20 @@ const buildRows = (
     if (!rawDate) return;
 
     if (!rawDate) {
-      warnings.push(messageInfo("I_KADOU_019", [lineNo]));
+      warnings.push(messageInfo("I_KADOU_014", [lineNo]));
       return;
     }
 
     const date = parseDateValue(rawDate);
     if (!date) {
-      warnings.push(messageInfo("I_KADOU_020", [lineNo, rawDate]));
+      warnings.push(messageInfo("I_KADOU_015", [lineNo, rawDate]));
       return;
     }
 
     // ファイル内で同じ日付が複数ある場合は後ろの行を優先する
     const duplicate = indexByDate.get(date);
     if (duplicate !== undefined) {
-      error.push(messageInfo("E_KADOU_055", [lineNo, date]));
+      error.push(messageInfo("E_KADOU_106", [lineNo, date]));
       rows[duplicate] = { date };
       return;
     }
@@ -188,6 +188,6 @@ export const parseHolidayFile = async (
   year: number,
 ): Promise<HolidayImportResult> => {
   // Excel は「holiday」シートだけを読む（CSV はシートの概念が無いためそのまま読む）
-  const { matrix, source } = await readSpreadsheetFile(file, 'holiday');
+  const { matrix, source } = await readSpreadsheetFile(file, "holiday");
   return buildRows(matrix, year, source);
 };

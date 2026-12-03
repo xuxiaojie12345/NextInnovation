@@ -59,7 +59,7 @@ def get_personnel(db: Session, year_id: str, employee_no: str) -> dict | None:
 def fetch_personnel_info(db: Session, year_id: str, employee_no: str) -> dict:
     no = (employee_no or "").strip()
     if not no:
-        raise BusinessException(status_code=400, message_id="E_KADOU_030")
+        raise BusinessException(status_code=400, message_id="E_KADOU_082")
 
     personnel = get_personnel(db, year_id, no)
     if personnel is None:
@@ -77,9 +77,9 @@ def register_personnel(
 ) -> dict:
     no = (employee_no or "").strip()
     if not no:
-        raise BusinessException(status_code=400, message_id="E_KADOU_030")
+        raise BusinessException(status_code=400, message_id="E_KADOU_082")
     if not (data.name or "").strip():
-        raise BusinessException(status_code=400, message_id="E_KADOU_034")
+        raise BusinessException(status_code=400, message_id="E_KADOU_086")
 
     op_user = normalize_op_user(x_user_id)
     try:
@@ -93,7 +93,7 @@ def register_personnel(
 def fetch_weekly_count(db: Session, year_id: str, employee_no: str) -> int:
     no = (employee_no or "").strip()
     if not no:
-        raise BusinessException(status_code=400, message_id="E_KADOU_030")
+        raise BusinessException(status_code=400, message_id="E_KADOU_082")
     return count_weekly_assignments(db, year_id, no)
 
 
@@ -105,7 +105,7 @@ def remove_personnel(
 ) -> tuple[bool, int]:
     no = (employee_no or "").strip()
     if not no:
-        raise BusinessException(status_code=400, message_id="E_KADOU_030")
+        raise BusinessException(status_code=400, message_id="E_KADOU_082")
 
     # 削除前に件数を控える（実際に消えた件数を返すため）
     weekly_count = count_weekly_assignments(db, year_id, no)

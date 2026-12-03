@@ -107,7 +107,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
       } catch (err) {
         if (!notifySystemError(err)) {
           if (alive)
-            message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
+            message.error(apiErrorMessage(err, messageInfo("E_KADOU_076")));
         }
       } finally {
         if (alive) setLoading(false);
@@ -195,16 +195,16 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
     const id = userId.trim();
     const nm = name.trim();
     if (!id) {
-      message.warning(messageInfo("W_KADOU_005"));
+      message.warning(messageInfo("W_KADOU_040"));
       return;
     }
     // ユーザーIDは半角英数字のみ許可（最大5文字。maxLengthで入力は制限済み）
     if (!/^[A-Za-z0-9]+$/.test(id)) {
-      message.warning(messageInfo("W_KADOU_004"));
+      message.warning(messageInfo("W_KADOU_039"));
       return;
     }
     if (!nm) {
-      message.warning(messageInfo("W_KADOU_001", ["氏名"]));
+      message.warning(messageInfo("W_KADOU_037", ["氏名"]));
       return;
     }
     // パスワード：ログイン画面と同じ検証ルール（必須・最大50文字・半角英数+記号のみ）
@@ -221,7 +221,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         const target = users.find((u) => u.userId === editingId);
         // 最後の管理者を降格させない
         if (target?.role === "admin" && role !== "admin" && adminCount <= 1) {
-          message.error(messageInfo("E_KADOU_005"));
+          message.error(messageInfo("E_KADOU_067"));
           return;
         }
         const updated = await updateUser(
@@ -237,7 +237,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         setUsers((prev) =>
           prev.map((u) => (u.userId === editingId ? updated : u)),
         );
-        message.success(messageInfo("E_KADOU_008", [nm]));
+        message.success(messageInfo("E_KADOU_070", [nm]));
       } else {
         const created = await addUser(
           {
@@ -250,12 +250,12 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
           operatorId,
         );
         setUsers((prev) => [...prev, created]);
-        message.success(messageInfo("E_KADOU_009", [nm]));
+        message.success(messageInfo("E_KADOU_071", [nm]));
       }
       resetForm();
     } catch (err) {
       if (!notifySystemError(err)) {
-        message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
+        message.error(apiErrorMessage(err, messageInfo("E_KADOU_076")));
       }
     } finally {
       setSaving(false);
@@ -280,11 +280,11 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const handleDelete = useCallback(
     async (user: AuthUser) => {
       if (user.userId === currentUserId) {
-        message.error(messageInfo("E_KADOU_007"));
+        message.error(messageInfo("E_KADOU_069"));
         return;
       }
       if (user.role === "admin" && adminCount <= 1) {
-        message.error(messageInfo("E_KADOU_006"));
+        message.error(messageInfo("E_KADOU_068"));
         return;
       }
       if (saving) return;
@@ -293,10 +293,10 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         await deleteUser(user.userId);
         setUsers((prev) => prev.filter((u) => u.userId !== user.userId));
         if (editingId === user.userId) resetForm();
-        message.success(messageInfo("E_KADOU_010", [user.name]));
+        message.success(messageInfo("E_KADOU_072", [user.name]));
       } catch (err) {
         if (!notifySystemError(err)) {
-          message.error(apiErrorMessage(err, messageInfo("E_KADOU_020")));
+          message.error(apiErrorMessage(err, messageInfo("E_KADOU_076")));
         }
       } finally {
         setSaving(false);
