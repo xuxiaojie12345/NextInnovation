@@ -774,7 +774,6 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
         </div>
         <Text type='secondary' className='jinan-note'>
           ※ 当週（{week.period}）の実績値です。人数は当該週の人数、稼動率は「各分子 ÷ 総人数」で算出しています。
-          要員稼動管理の保存内容を反映してリアルタイムに更新されます。
           {cards.length === 0 &&
             ' ※統計の取得中または取得できませんでした。'}
           <br />

@@ -595,6 +595,12 @@ def import_projects(
                 "year_id": year_id,
                 "sys_project_id": sys_project_id,
                 "department_id": department_id,
+                # チーム / Subチーム はファイルの値をそのまま反映する。
+                # 空欄なら NULL（DB に残っている "-" もここで消える）。
+                # 一意キーは空欄を "-" 扱いで照合するため、DB に "-" が
+                # 入っていても同じ行として更新対象になる。
+                "team": _team_value(row.team),
+                "sub_team": _team_value(row.subTeam),
                 "project_id": _norm(row.projectCode) or None,
                 "project_name": _norm(row.project_name) or None,
                 "now_dt": system_now(db),

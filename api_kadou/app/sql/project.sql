@@ -126,8 +126,13 @@ ORDER BY p.sys_project_id
 -- NOTE: 所属部門が特定できなかった行は :department_id = NULL で渡し、
 --       既存の所属部門を変更しない（COALESCE で既存値を維持する）。
 --       有効稼働 / 教育かどうかは取込ファイルに列が無いため変更しない。
+-- NOTE: チーム / Subチーム は取り込みファイルの値で上書きする。
+--       DB に "-"（未入力扱い）が入っていても、ファイルが空欄なら NULL に
+--       更新する（"-" は画面表示用の代替値であり、実データではない）。
 UPDATE jn_project_master
-SET department_id = COALESCE(:department_id, department_id),
+SET team = :team,
+    sub_team = :sub_team,
+    department_id = COALESCE(:department_id, department_id),
     project_id = :project_id,
     project_name = :project_name,
     update_datetime = :now_dt,
