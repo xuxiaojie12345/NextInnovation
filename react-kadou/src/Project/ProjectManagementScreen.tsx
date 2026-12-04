@@ -1138,14 +1138,16 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "projectCode",
         key: "projectCode",
         width: 120,
-        render: (v: string) => v || <Text type="secondary">－</Text>,
+        // NOTE: DB にある値をそのまま表示する（空値 / NULL は何も表示しない）
+        render: (v: string) => v ?? "",
       },
       {
         title: "Project名称",
         dataIndex: "name",
         key: "name",
         width: 170,
-        render: (v: string) => v || <Text type="secondary">－</Text>,
+        // NOTE: 同上（空値 / NULL は何も表示しない）
+        render: (v: string) => v ?? "",
       },
       {
         // 主キー（システム採番）。一覧の最右に表示する

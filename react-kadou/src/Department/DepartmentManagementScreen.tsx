@@ -237,8 +237,8 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
         dataIndex: "alisa",
         key: "alisa",
         width: 320,
-        render: (v: string | undefined) =>
-          v && v.trim() ? v : <Text type="secondary">—</Text>,
+        // NOTE: 空値 / NULL は何も表示しない
+        render: (v: string | undefined) => v ?? "",
       },
       {
         // 拠点（天津 / 済南）
