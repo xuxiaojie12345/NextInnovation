@@ -74,27 +74,12 @@ const LABELS = {
   more: " ほか",
 } as const;
 
-/** チーム / Subチーム の未入力は DB 上 "-" として扱う */
-const TEAM_EMPTY = "-";
-
 /**
- * 略称で「未入力」とみなす値。
- * DB は半角 '-' だが、空欄・全角 '－'・ハイフン類・全角スペースなども未入力として扱う
- * （そうしないと「顧客・案件・－・－」のように余計な区切りが付く）。
+ * 略称で「未入力」とみなす値。空欄のみ。
+ * NOTE: チーム / Subチーム は DB の値をそのまま使うため "-" は未入力扱いに
+ *       しない（DB に "-" があるなら略称にも出す）。
  */
-const ABBR_EMPTY_VALUES: ReadonlySet<string> = new Set([
-  "",
-  "-",
-  "ー",
-  "‐",
-  "‑",
-  "–",
-  "—",
-  "―",
-  "－",
-  "−",
-  "ｰ",
-]);
+const ABBR_EMPTY_VALUES: ReadonlySet<string> = new Set([""]);
 
 /** 略称用の1項目を整形する（未入力なら空文字を返す） */
 const abbrPart = (value: string | null | undefined): string => {
@@ -106,9 +91,8 @@ const abbrPart = (value: string | null | undefined): string => {
  * プロジェクトの「略称」を組み立てる。
  * 顧客の1番目の文字 ＋「・」＋ 案件 ＋「・」＋ チーム ＋「・」＋ Subチーム
  * ※自動生成のみ（画面からは編集不可）
- * ※チーム / Subチーム は任意入力のため、未入力の項目は連結しない
- * ※DB では未入力を半角 '-' で保持しているため、それも「未入力」として扱う
- *   （そうしないと「顧客・案件・-・-」のように余計な区切りが付く）
+ * ※チーム / Subチーム は任意入力のため、空欄の項目は連結しない
+ *   （DB に "-" がある場合はそのまま「-」を連結する）
  */
 export const buildProjectAbbr = (
   customer: string,
@@ -271,7 +255,8 @@ const dupKey = (value: string): string => (value ?? "").trim();
 
 /**
  * 一意キー (顧客 / 案件 / チーム / Subチーム) を組み立てる。
- * チーム / Subチーム の空欄は "-" として扱う（空欄同士は同一）。
+ * NOTE: "-" は空値扱いしない。DB / ファイルの値をそのまま比較する。
+ *       バックエンド（_unique_key）と同一規則。
  */
 const uniqueKey = (
   customer: string,
@@ -282,8 +267,8 @@ const uniqueKey = (
   [
     dupKey(customer),
     dupKey(caseName),
-    dupKey(team) || TEAM_EMPTY,
-    dupKey(subTeam) || TEAM_EMPTY,
+    dupKey(team),
+    dupKey(subTeam),
   ].join("\u001f");
 
 /**
@@ -760,20 +745,13 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   /** 修正（選択したプロジェクトをフォームへ読み込む） */
   const handleEdit = useCallback((row: Project) => {
     setEditingKey(row.projectId);
-    /**
-     * チーム / Subチーム は DB 上、未入力を半角 '-' で保持している。
-     * そのままフォームへ入れると入力欄に「-」が表示されてしまうため、
-     * 編集時は未入力（空文字）へ戻す。
-     */
-    const toFormTeam = (v: string | undefined | null) => {
-      const s = (v ?? "").trim();
-      return s === TEAM_EMPTY ? "" : s;
-    };
+    // チーム / Subチーム は DB の値をそのままフォームへ入れる
+    // （"-" を空欄に戻すなどの変換は行わない）。
     setForm({
       customer: row.customer,
       caseName: row.caseName,
-      team: toFormTeam(row.team),
-      subTeam: toFormTeam(row.subTeam),
+      team: row.team ?? "",
+      subTeam: row.subTeam ?? "",
       departmentId: row.departmentId,
       projectCode: row.projectCode,
       name: row.name,
@@ -838,9 +816,10 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     const payload = {
       customer: form.customer.trim(),
       caseName: form.caseName.trim(),
-      // チーム / Subチーム は任意。空欄は DB 上 NULL として登録する
-      team: form.team.trim() || undefined,
-      subTeam: form.subTeam.trim() || undefined,
+      // チーム / Subチーム は任意。入力された値をそのまま登録する
+      // （空欄を NULL や "-" へ変換しない）
+      team: form.team,
+      subTeam: form.subTeam,
       departmentId: form.departmentId,
       // 項目ID は任意入力（空欄可・重複可。主キーではない）
       projectCode: form.projectCode.trim(),
@@ -1086,18 +1065,17 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "team",
         key: "team",
         width: 100,
-        // NOTE: DB では空欄を半角 '-' で保持しているため、
-        //       画面では他の未設定項目と同じ全角 '－' で表示する。
-        render: (v: string) =>
-          v && v.trim() !== TEAM_EMPTY ? v : <Text type="secondary">－</Text>,
+        // NOTE: DB にある値をそのまま表示する。
+        //       "-" はそのまま "-"、空値 / NULL は何も表示しない。
+        render: (v: string) => v ?? "",
       },
       {
         title: "Subチーム",
         dataIndex: "subTeam",
         key: "subTeam",
         width: 110,
-        render: (v: string) =>
-          v && v.trim() !== TEAM_EMPTY ? v : <Text type="secondary">－</Text>,
+        // NOTE: 同上。空値 / NULL は何も表示しない。
+        render: (v: string) => v ?? "",
       },
       {
         title: "略称",

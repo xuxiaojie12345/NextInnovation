@@ -18,9 +18,9 @@ from sqlalchemy.orm import Session
 _DEFAULT_OP_USER = "ADMIN"
 
 # チーム / Subチーム は任意入力。
-# 未入力（空欄）は DB へ NULL を登録するが、一意キー判定では空欄同士を
-# 同一とみなすため、比較時のみ固定値 "-" に置き換える。
-_EMPTY_TEAM = "-"
+# 画面・DB・取込ファイルの値をそのまま保持する（空欄を NULL や "-" へ
+# 置き換えることはしない）。
+# 一意キー判定も値をそのまま比較する（"-" は空欄と同一視しない）。
 
 # 文字列長の上限（DB 定義に合わせる）
 _MAX_PROJECT_ID = 20
@@ -191,9 +191,11 @@ def _key_norm(value) -> str:
     return _norm(value)
 
 
-# チーム / Subチーム の登録値（未入力は NULL にする）。
+# チーム / Subチーム の登録値（入力された値をそのまま登録する）。
+# NOTE: 空欄を NULL や "-" に変換しない。DB にある値＝画面に出る値、
+#       取込ファイルにある値＝DB に入る値 とするため。
 def _team_value(value) -> str | None:
-    return _norm(value) or None
+    return _norm(value)
 
 
 # DB の文字列長を超えていないか検証する（超えていれば ValueError）。
@@ -211,8 +213,8 @@ def _check_length(data: dict) -> None:
             raise ValueError(f"{label}が {limit} 文字を超えています。")
 
 
-# 略称で「未入力」とみなす値（DB は半角 '-' だが、全角 '－' や空欄も来うる）
-_ABBR_EMPTY_VALUES = {"", "-", "ー", "‐", "‑", "–", "—", "―", "－", "−", "ｰ"}
+# 略称で「未入力」とみなす値（空欄のみ。DB の "-" はそのまま使う）
+_ABBR_EMPTY_VALUES = {""}
 
 
 # 略称用の1項目を整形する（未入力なら空文字を返す）。
@@ -391,19 +393,25 @@ def _validate(row) -> dict | None:
     return None
 
 
+# チーム / Subチーム を一意キー用に正規化する。
+# NOTE: 値をそのまま使う（"-" を空欄と同一視しない）。
+def _team_key(value) -> str:
+    return _key_norm(value)
+
+
 # 一意制約の判定用キー。
 def _unique_key(customer, case_name, team, sub_team) -> str:
     return "\x1f".join(
         [
             _key_norm(customer),
             _key_norm(case_name),
-            _key_norm(team) or _EMPTY_TEAM,
-            _key_norm(sub_team) or _EMPTY_TEAM,
+            _team_key(team),
+            _team_key(sub_team),
         ]
     )
 
 
-# "取込行の一意キー（チーム/Subチーム の空欄は "-" 扱い）。
+# 取込行の一意キー。
 def _row_unique_key(row) -> str:
     return _unique_key(row.customer, row.caseName, row.team, row.subTeam)
 
@@ -595,10 +603,9 @@ def import_projects(
                 "year_id": year_id,
                 "sys_project_id": sys_project_id,
                 "department_id": department_id,
-                # チーム / Subチーム はファイルの値をそのまま反映する。
-                # 空欄なら NULL（DB に残っている "-" もここで消える）。
-                # 一意キーは空欄を "-" 扱いで照合するため、DB に "-" が
-                # 入っていても同じ行として更新対象になる。
+                # チーム / Subチーム はファイルの値をそのまま反映する
+                # （空欄は空欄のまま。NULL や "-" へは変換しない）。
+                # 一意キーは値をそのまま比較する（"-" は空欄と同一視しない）。
                 "team": _team_value(row.team),
                 "sub_team": _team_value(row.subTeam),
                 "project_id": _norm(row.projectCode) or None,
