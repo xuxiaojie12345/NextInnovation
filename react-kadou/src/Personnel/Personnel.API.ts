@@ -13,6 +13,7 @@
  */
 
 import { ApiError } from '../utils/ApiError';
+import { apiUrl } from '../utils/http';
 import { apiErrorMessage } from '../utils/errorMessage';
 import { normalizeHttpError } from '../utils/normalizeError';
 
@@ -128,7 +129,7 @@ async function toRequestError(res: Response): Promise<Error> {
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(url, {
+    res = await fetch(apiUrl(url), {
       ...init,
       headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     });
@@ -190,7 +191,7 @@ export async function importPersonnelRows(
     overwrite: options.overwrite ?? false,
   });
 
-  const res = await fetch(`/api/kadou/personnel/import/${year}`, {
+  const res = await fetch(apiUrl(`/api/kadou/personnel/import/${year}`), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

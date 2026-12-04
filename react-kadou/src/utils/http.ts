@@ -24,6 +24,26 @@ export interface RequestOptions {
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/**
+ * API のベースURL（.env.production の REACT_APP_API_BASE_URL で設定）。
+ *
+ * - 未設定（開発時）: 空文字 = 同一オリジンの相対パス。
+ *   setupProxy.js が /api を http://127.0.0.1:8000 へ転送する。
+ * - 設定あり（本番ビルド）: 例「http://localhost:8000」。
+ *   フロントを各ユーザー自身の PC で localhost:3000 に配信して使う想定
+ *   （バックエンドの CORS 許可済みオリジン）。
+ */
+export const API_BASE = (process.env.REACT_APP_API_BASE_URL || '').replace(
+  /\/+$/,
+  '',
+);
+
+/** API パスにベースURLを前置きする（絶対URLはそのまま返す） */
+export function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  return `${API_BASE}${path}`;
+}
+
 /** 保存系などの長い処理に使うタイムアウト */
 export const SAVE_TIMEOUT_MS = 60_000;
 
@@ -45,7 +65,7 @@ export async function httpRequest<T>(
     let res: Response;
     let transportError: unknown;
     try {
-      res = await fetch(url, {
+      res = await fetch(apiUrl(url), {
         method: options.method ?? 'GET',
         headers: {
           'Content-Type': 'application/json',

@@ -1,3 +1,5 @@
+import { apiUrl } from './http';
+
 /**
  * 前端日志工具
  * - 控制台输出（info / warn / error）
@@ -14,7 +16,7 @@ interface FrontLogPayload {
   trace_id?: string;
 }
 
-const REPORT_URL = '/api/front-log';
+const REPORT_URL = apiUrl('/api/front-log');
 
 /** 上报节流：同一条消息 1 秒内只上报一次，避免循环报错刷爆后端 */
 const recentReports = new Map<string, number>();
