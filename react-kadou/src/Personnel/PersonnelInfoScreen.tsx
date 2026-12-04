@@ -17,7 +17,7 @@ import {
   SearchOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import { Department, Personnel } from "../WorkStatus/WorkStatusMode";
+import { Department } from "../WorkStatus/WorkStatusMode";
 import { departmentLabelOf } from "../Department/departmentUtils";
 import { normalizeLocation } from "../constants/options";
 import { fetchDepartments } from "../Department/DepartmentManagement.API";
@@ -222,12 +222,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const deptIdByName = useMemo(
     () => new Map(departments.map((d) => [d.name, d.departmentId])),
     [departments],
-  );
-
-  /** 社員番号 → 要員（社員マスタ） */
-  const masterByNo = useMemo(
-    () => new Map(personnel.map((p) => [p.employeeNo, p])),
-    [personnel],
   );
 
   /**

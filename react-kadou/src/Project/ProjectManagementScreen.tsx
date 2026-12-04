@@ -264,12 +264,9 @@ const uniqueKey = (
   team: string,
   subTeam: string,
 ): string =>
-  [
-    dupKey(customer),
-    dupKey(caseName),
-    dupKey(team),
-    dupKey(subTeam),
-  ].join("\u001f");
+  [dupKey(customer), dupKey(caseName), dupKey(team), dupKey(subTeam)].join(
+    "\u001f",
+  );
 
 /**
  * 一括読み込みの行が既存データと重複するか（行番号 → 理由）。
@@ -383,8 +380,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const [loading, setLoading] = useState(false);
   // 保存（登録・修正）中フラグ
   const [saving, setSaving] = useState(false);
-  // 削除中フラグ
-  const [deleting, setDeleting] = useState(false);
   // 一覧の列ヘッダーフィルタ（有効稼働 / 教育かどうか）
   const [validFilter, setValidFilter] = useState<string[]>([]);
   const [educationFilter, setEducationFilter] = useState<string[]>([]);
@@ -769,7 +764,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   /** 削除（DB の jn_project_master から削除する） */
   const handleDelete = useCallback(
     async (row: Project) => {
-      setDeleting(true);
       try {
         await deleteProject(year, row.projectId);
         setProjects((prev) =>
@@ -784,11 +778,9 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         // NOTE: 文言はバックエンドが返す messageId を t() で翻訳する。
         //       フロント独自の既定文言（fallback）は持たない。
         message.error(apiErrorMessage(e));
-      } finally {
-        setDeleting(false);
       }
     },
-    [year, setProjects],
+    [year, setProjects, clearForm],
   );
 
   /**

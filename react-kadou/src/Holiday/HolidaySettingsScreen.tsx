@@ -30,7 +30,6 @@ import {
 } from "@ant-design/icons";
 import dayjs, { Dayjs } from "dayjs";
 import {
-  HOLIDAY_KINDS as KINDS,
   HOLIDAY_KIND_OPTIONS as KIND_OPTIONS,
   HOLIDAY_KINDS_COUNT as KINDS_COUNT,
   formatDate,
@@ -67,26 +66,10 @@ const { Title, Text } = Typography;
  */
 const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   year,
-  holidays,
-  setHolidays,
   currentUserId,
   active,
 }) => {
-  useEffect(() => {
-    if (!active) return;
-    // 初始化：请求后台接口、加载数据
-    HolidayInitApi(year)
-      .then((data) => {
-        if (data) {
-          setHolidays(data);
-        }
-      })
-      .catch((err) => {
-        if (!notifySystemError(err)) {
-          message.error(apiErrorMessage(err));
-        }
-      });
-  }, [year, active]);
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -110,6 +93,22 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   const [submittingImport, setSubmittingImport] = useState(false);
 
   const isEditing = editingId !== null;
+
+  useEffect(() => {
+    if (!active) return;
+    // 初始化：请求后台接口、加载数据
+    HolidayInitApi(year)
+      .then((data) => {
+        if (data) {
+          setHolidays(data);
+        }
+      })
+      .catch((err) => {
+        if (!notifySystemError(err)) {
+          message.error(apiErrorMessage(err));
+        }
+      });
+  }, [year, active]);
 
   /** 選択中年度の休日のみを対象にした集計 */
   const summary = useMemo(() => {
@@ -211,7 +210,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           }
         });
     },
-    [setHolidays],
+    [setHolidays, year, handleResetForm],
   );
 
   /** CSV 出力（Excel で開けるよう BOM 付き UTF-8 / CRLF） */

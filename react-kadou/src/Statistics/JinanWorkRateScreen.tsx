@@ -32,12 +32,7 @@ import type {
   MonthGroup,
   WeekCol,
 } from "./StatisticsMode";
-import type {
-  Department,
-  Personnel,
-  Project,
-  WorkStatusRow,
-} from "../WorkStatus/WorkStatusMode";
+import type { Personnel, WorkStatusRow } from "../WorkStatus/WorkStatusMode";
 import type { WorkStatusData } from "../WorkStatus/WorkStatusStore";
 import { getWorkStatusJinanWeeklyStats } from "./jinanStatsFromWorkStatus";
 import { getJinanTargetDepartmentIds } from "../Department/departmentRules";

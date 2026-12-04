@@ -6,7 +6,6 @@ import { fetchYearSelect } from "./YearSelect.API";
 import { displayMessage } from "../utils/normalizeError";
 import { notifySystemError } from "../utils/systemError";
 import { messageInfo } from "../constants/messages";
-import type { YearSelectItem } from "./YearSelect.API";
 import "./YearSelectScreen.css";
 import type {
   YearSelectItemView,

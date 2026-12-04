@@ -3,11 +3,7 @@ import {
   normalizeKey,
   readSpreadsheetFile,
 } from "../Personnel/personnelImport";
-import {
-  HolidayImportResult,
-  HolidayImportRow,
-  HolidayKind,
-} from "./HolidaySettingMode";
+import { HolidayImportResult, HolidayImportRow } from "./HolidaySettingMode";
 import { HEADER_ALIASES } from "../constants/options";
 import { messageInfo } from "../constants/messages";
 
@@ -19,22 +15,6 @@ const HEADER_SEARCH_ROWS = 5;
 
 /** 項目の並び（見出し行が無い場合のフォールバック） */
 const FIELD_ORDER: Array<keyof HolidayImportRow> = ["date"];
-
-/** 区分の表記ゆれを吸収する */
-const KIND_ALIASES: Record<string, HolidayKind> = {
-  祝日: "祝日",
-  しゅくじつ: "祝日",
-  会社休日: "会社休日",
-  companyholiday: "会社休日",
-  振替休日: "振替休日",
-  代休: "振替休日",
-};
-
-/** 文字列の区分を HolidayKind へ変換する（未知は null） */
-const parseKind = (raw: string): HolidayKind | null => {
-  const key = normalizeKey(raw);
-  return key ? (KIND_ALIASES[key] ?? null) : null;
-};
 
 /** Excel の日付シリアル値を 'YYYY-MM-DD' へ変換する */
 const parseExcelSerial = (serial: number): string | null => {

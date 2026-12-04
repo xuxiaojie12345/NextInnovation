@@ -167,7 +167,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
         setSaving(false);
       }
     },
-    [year, setDepartments],
+    [year, setDepartments, handleResetForm],
   );
 
   /** 新規登録 / 修正の実行（名称・拠点は必須） */

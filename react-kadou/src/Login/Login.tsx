@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Alert, Button, Card, Form, Input, Typography } from "antd";
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
-import type { AuthUser } from "../types/user";
 import { loginApi } from "./Login.API";
 import { isApiError } from "../utils/ApiError";
 import { apiErrorMessage } from "../utils/errorMessage";

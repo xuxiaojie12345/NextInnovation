@@ -1,8 +1,7 @@
-import React from 'react';
-import { Result, Typography } from 'antd';
-import { SystemErrorDetail } from './utils/systemError';
-import './SystemErrorScreen.css';
-import type { SystemErrorScreenProps } from './SystemErrorScreenMode';
+import React from "react";
+import { Result, Typography } from "antd";
+import "./SystemErrorScreen.css";
+import type { SystemErrorScreenProps } from "./SystemErrorScreenMode";
 
 const { Text } = Typography;
 
@@ -11,20 +10,20 @@ const SystemErrorScreen: React.FC<SystemErrorScreenProps> = ({ detail }) => {
   // ステータスが無い場合は業務 code（SYSTEM_ERROR など）を表示する。
   const code = detail?.status
     ? `HTTP ${detail.status}`
-    : detail?.code ?? 'SYSTEM_ERROR';
+    : (detail?.code ?? "SYSTEM_ERROR");
   const message =
     detail?.message ??
-    'サーバーとの通信に問題が発生しました。しばらく経ってから、もう一度お試しください。';
+    "サーバーとの通信に問題が発生しました。しばらく経ってから、もう一度お試しください。";
 
   return (
-    <div className='system-error-page'>
+    <div className="system-error-page">
       <Result
-        status='error'
-        title='サーバーエラー'
+        status="error"
+        title="サーバーエラー"
         subTitle={
           <div>
             <Text strong>{code}</Text>
-            <Text style={{ whiteSpace: 'pre-wrap' }}>{`  ${message}`}</Text>
+            <Text style={{ whiteSpace: "pre-wrap" }}>{`  ${message}`}</Text>
           </div>
         }
       />

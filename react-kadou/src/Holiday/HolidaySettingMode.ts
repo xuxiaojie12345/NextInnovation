@@ -13,9 +13,6 @@ export interface Holiday {
 export interface HolidaySettingsScreenProps {
   /** 表示する年度 */
   year: number;
-  /** その年度の休日（App 側で年度ごとに保持） */
-  holidays: Holiday[];
-  setHolidays: React.Dispatch<React.SetStateAction<Holiday[]>>;
   currentUserId: string | null;
   active: boolean;
 }

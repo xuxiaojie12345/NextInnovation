@@ -50,7 +50,6 @@ import {
 } from "./utils/sessionStore";
 import type { PersistedStore } from "./utils/sessionStore";
 import "./App.css";
-import { Holiday } from "./Holiday/HolidaySettingMode";
 import type { PendingAction } from "./AppMode";
 
 /** アプリが保持する年度（選択範囲 + 当年。当年が範囲外でも動くようにする） */
@@ -354,18 +353,6 @@ function App() {
     [stores, selectedYear, updateStore],
   );
 
-  /** 休日（休日設置画面） */
-  const setYearHolidays = useCallback<
-    React.Dispatch<React.SetStateAction<Holiday[]>>
-  >(
-    (action) => {
-      const current = stores[selectedYear]?.holidays ?? [];
-      const next = typeof action === "function" ? action(current) : action;
-      updateStore({ holidays: next });
-    },
-    [stores, selectedYear, updateStore],
-  );
-
   /** 要員一覧（要員情報画面・一括読み込み） */
   const setYearPersonnel = useCallback(
     (updater: (prev: Personnel[]) => Personnel[]) => {
@@ -656,8 +643,6 @@ function App() {
     "holiday-settings": (
       <HolidaySettingsScreen
         year={selectedYear}
-        holidays={store.holidays}
-        setHolidays={setYearHolidays}
         currentUserId={currentUserId}
         active={activeView === "holiday-settings"}
       />

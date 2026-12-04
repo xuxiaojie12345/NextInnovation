@@ -10,23 +10,18 @@ import {
   Department,
   Personnel,
   WorkStatusRow,
-  WorkStatusRows,
   WorkStatusPayload,
   YearMasterPatch,
-} from './WorkStatusMode';
-import { httpRequest } from '../utils/http';
-import {
-  UnpaidMap,
-  YearStore,
-  createYearStore,
-} from './WorkStatusStore';
+} from "./WorkStatusMode";
+import { httpRequest } from "../utils/http";
+import { YearStore, createYearStore } from "./WorkStatusStore";
 
 export type {
   WorkStatusChangedCell,
   WorkStatusDepartmentUpdate,
   WorkStatusPayload,
   YearMasterPatch,
-} from './WorkStatusMode';
+} from "./WorkStatusMode";
 
 export interface KadouRepository {
   /** 年度データの取得（将来: GET /api/kadou?year=） */
@@ -47,7 +42,7 @@ export interface KadouRepository {
 }
 
 /** 未割当週をバックエンドが「UNASSIGN」で返すための予約文字列 */
-const UNASSIGN = 'UNASSIGN';
+const UNASSIGN = "UNASSIGN";
 
 /** GET /api/kadou/{year}/work-status のレスポンス（後端で解決済みの形） */
 interface WorkStatusLoadResponse {
@@ -125,8 +120,7 @@ class HttpKadouRepository implements KadouRepository {
     // プロジェクト：後端の valid_flg / education_flg は '1'/'0'（または真偽値）なので真偽値へ畳む
     // NOTE: 比較は文字列 '1' 固定にせず、'1' / true / 1 のいずれでも true になるようにする
     //       （後端が真偽値や null を返した場合にフラグが常に false になる事故を防ぐ）
-    const toFlag = (v: unknown): boolean =>
-      v === true || v === 1 || v === '1';
+    const toFlag = (v: unknown): boolean => v === true || v === 1 || v === "1";
     store.projects = (res.projects ?? []).map((p) => ({
       projectId: p.projectId,
       projectCode: p.projectCode,
@@ -175,13 +169,13 @@ class HttpKadouRepository implements KadouRepository {
     Object.entries(payload.assignment ?? {}).forEach(([emp, weeks]) => {
       const mapped: Record<string, string> = {};
       Object.entries(weeks ?? {}).forEach(([weekKey, pid]) => {
-        mapped[weekKey] = pid && pid !== '' ? pid : UNASSIGN;
+        mapped[weekKey] = pid && pid !== "" ? pid : UNASSIGN;
       });
       assignment[emp] = mapped;
     });
 
     await httpRequest(`/api/kadou/${year}/work-status`, {
-      method: 'PUT',
+      method: "PUT",
       // 登録・更新者（register_user / update_user）にログインユーザーを記録する
       operatorId,
       body: {
@@ -227,9 +221,7 @@ class HttpKadouRepository implements KadouRepository {
     const versions = { ...(store.workStatus.versions ?? {}) };
     delete versions[employeeNo];
     store.workStatus = {
-      rows: store.workStatus.rows.filter(
-        (r) => r.employeeNo !== employeeNo,
-      ),
+      rows: store.workStatus.rows.filter((r) => r.employeeNo !== employeeNo),
       assignment,
       unpaid,
       versions,
