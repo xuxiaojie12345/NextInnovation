@@ -178,7 +178,7 @@ export const CLEAR_OPTION_LABEL = "（未割当）クリア";
  * 週セルでこの項目を選ぶと、その週から最終週までを一括で「内・退職」にし、行をグレー表示する
  * ※判定はプロジェクトマスタの 顧客・案件名 で行う（システム項目ID は年ごとに変わり得るため）
  */
-export const LEAVE_CUSTOMER = "内";
+export const LEAVE_CUSTOMER = "内部";
 export const LEAVE_CASE_NAME = "退職";
 
 /** 画面に表示する「内・退職」の名称（判定には使わない） */
