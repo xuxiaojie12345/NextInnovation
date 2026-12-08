@@ -11,11 +11,10 @@
  *
  *       パスワードは保存しない（loginApi は password を空で返す）。
  */
-import type { AuthUser } from '../types/user';
-import type { MenuKey } from '../Menu/MenuMode';
-import type { YearStore } from '../WorkStatus/WorkStatusStore';
+import type { AuthUser } from "../types/user";
+import type { MenuKey } from "../Menu/MenuMode";
 
-const KEY_SESSION = 'kadou.session.v1';
+const KEY_SESSION = "kadou.session.v1";
 
 /**
  * sessionStorage に保存する内容
@@ -24,8 +23,14 @@ const KEY_SESSION = 'kadou.session.v1';
  *       これらは各画面が表示されたときに API から取得して最新化するため、
  *       古いスナップショットを復元すると「保存したのにリロードで元に戻る」
  *       不整合の原因になる（有効稼働 / 教育かどうか の不具合がこれに該当）。
- *       ここでは「ログイン状態・年度・表示画面」と、
- *       画面内で編集中の状態（要員稼動管理の稼働表）だけを保持する。
+ *
+ *       要員稼動管理の稼働表（workStatus）も保存・復元しない。
+ *       稼働表もバックエンドから取得するデータであり、復元すると
+ *       リロード直後に古い内容がいったん表示されてしまう
+ *       （取得完了までの間、画面が「前回のデータ」のままになる）。
+ *       リロード後は「読み込み中」を表示し、取得した最新データで描画する。
+ *
+ *       ここで保持するのは「ログイン状態・年度・表示画面」だけ。
  */
 interface PersistedSession {
   /** ログイン中のユーザー（null = 未ログイン） */
@@ -34,21 +39,7 @@ interface PersistedSession {
   year: number;
   /** 表示中の画面 */
   view: MenuKey;
-  /**
-   * 年度ごとの「編集中の状態」（要員稼動管理の稼働表のみ）。
-   * 主データ（部門 / プロジェクト / 要員 / 休日）は含めない。
-   */
-  stores: Record<number, PersistedStore>;
 }
-
-/** 保存対象のストア部分（主データを含めない） */
-export type PersistedStore = Pick<YearStore, 'year' | 'workStatus'>;
-
-/** ストアから保存対象の項目だけを取り出す */
-export const toPersistedStore = (store: YearStore): PersistedStore => ({
-  year: store.year,
-  workStatus: store.workStatus,
-});
 
 /** 保存済みのセッションを読み込む（無い・壊れている場合は null） */
 export function loadSession(): PersistedSession | null {
@@ -56,16 +47,12 @@ export function loadSession(): PersistedSession | null {
     const raw = window.sessionStorage.getItem(KEY_SESSION);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedSession>;
-    if (!parsed || typeof parsed !== 'object') return null;
-    if (typeof parsed.year !== 'number') return null;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.year !== "number") return null;
     return {
       user: parsed.user ?? null,
       year: parsed.year,
-      view: (parsed.view ?? 'work-status') as MenuKey,
-      stores:
-        parsed.stores && typeof parsed.stores === 'object'
-          ? (parsed.stores as Record<number, PersistedStore>)
-          : {},
+      view: (parsed.view ?? "work-status") as MenuKey,
     };
   } catch {
     // JSON 破損・ストレージ無効（プライベートモード等）は未ログイン扱い

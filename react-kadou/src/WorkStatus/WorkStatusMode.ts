@@ -241,6 +241,12 @@ export interface WorkStatusProps {
   defaultDepartments?: string[];
   employeeMaster: Map<string, Personnel>;
   initialWorkStatus: WorkStatusData;
+  /**
+   * 年度データを取得中か。
+   * true の間は稼働表に「読み込み中」を表示し、編集操作（行追加 / 複数選択 / 保存）を
+   * 受け付けない（取得前の空データを編集して、取得結果で上書きされるのを防ぐ）。
+   */
+  loading?: boolean;
   onSave: (payload: WorkStatusPayload) => void;
   onDirtyChange: (dirty: boolean) => void;
   registerSaveHandler: (fn: (() => void) | null) => void;

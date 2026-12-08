@@ -36,19 +36,14 @@ import {
 import {
   AVAILABLE_YEARS,
   YearStore,
+  createYearStore,
   currentYear,
 } from "./WorkStatus/WorkStatusStore";
 import {
   WorkStatusPayload,
   kadouRepository,
 } from "./WorkStatus/WorkStatus.API";
-import {
-  clearSession,
-  loadSession,
-  saveSession,
-  toPersistedStore,
-} from "./utils/sessionStore";
-import type { PersistedStore } from "./utils/sessionStore";
+import { clearSession, loadSession, saveSession } from "./utils/sessionStore";
 import "./App.css";
 import type { PendingAction } from "./AppMode";
 
@@ -92,27 +87,14 @@ function App() {
     () => restored?.year ?? currentYear(),
   );
   // 年度ごとのデータ（＝保存済みデータ）
-  // NOTE: sessionStorage から復元するのは「画面内で編集中の状態」（稼働表）だけ。
-  //       部門 / プロジェクト / 要員 / 休日 などの主データは復元せず、
-  //       各画面が表示されたタイミングで API から最新を取得する
-  //       （古いスナップショットで DB の最新値が上書きされる不整合を防ぐ）。
-  const [stores, setStores] = useState<Record<number, YearStore>>(() => {
-    const snapshot = kadouRepository.snapshot(INITIAL_YEARS);
-    if (!restored) return snapshot;
-    const merged: Record<number, YearStore> = { ...snapshot };
-    Object.entries(restored.stores).forEach(([y, saved]) => {
-      const year = Number(y);
-      if (!saved) return;
-      const base = merged[year] ?? kadouRepository.snapshot([year])[year];
-      if (!base) return;
-      // 稼働表（編集中の状態）だけを復元し、主データはスナップショット（API 取得前の空）のまま使う
-      merged[year] = {
-        ...base,
-        workStatus: saved.workStatus ?? base.workStatus,
-      };
-    });
-    return merged;
-  });
+  // NOTE: sessionStorage から復元するのは「ログイン状態・年度・表示画面」だけ。
+  //       稼働表（workStatus）も含め、画面に表示するデータは一切復元しない。
+  //       すべてバックエンドから取得し直す（リロード時に古い内容が
+  //       いったん表示されるのを防ぐ）。取得が終わるまでは各画面が
+  //       「読み込み中」を表示する。
+  const [stores, setStores] = useState<Record<number, YearStore>>(() =>
+    kadouRepository.snapshot(INITIAL_YEARS),
+  );
   // 表示中の画面（リロード時は前回の画面を復元）
   const [activeView, setActiveView] = useState<MenuKey>(
     () => restored?.view ?? "work-status",
@@ -135,6 +117,14 @@ function App() {
 
   // 要員の追加・編集・削除後に年度データを再取得するためのトークン
   const [reloadToken, setReloadToken] = useState(0);
+  /**
+   * 年度データを取得中か（初回表示・リロード・年度切替・再取得の待機表示に使う）。
+   * true の間、要員稼働管理の稼働表は「読み込み中」を表示し、編集操作を受け付けない。
+   * 初期値はログイン済み（＝リロード直後で取得が走る）なら true。
+   */
+  const [yearLoading, setYearLoading] = useState<boolean>(
+    () => currentUser !== null,
+  );
 
   /** 選択中年度のデータ */
   const store = stores[selectedYear];
@@ -143,29 +133,20 @@ function App() {
    * リロードしても同じ画面に留まれるよう、状態を sessionStorage へ保存する。
    * 未ログイン時は保存しない（ログイン画面が復元されないようにする）。
    *
-   * NOTE: stores は編集のたびに新しいオブジェクトになるため、
-   *       ここで毎回まとめて書き出す（量はたかが知れている）。
+   * NOTE: 保存するのは「ログイン状態・年度・表示画面」だけ。
+   *       表示データ（稼働表を含む）は API から取得し直すため保存しない。
    */
   useEffect(() => {
     if (!currentUser) {
       clearSession();
       return;
     }
-    // NOTE: 主データ（部門 / プロジェクト / 要員 / 休日）は保存しない。
-    //       これらは各画面が表示時に API から取得するため、
-    //       古いスナップショットを復元すると DB の最新値と食い違う。
-    const persistedStores: Record<number, PersistedStore> = {};
-    Object.entries(stores).forEach(([y, s]) => {
-      const year = Number(y);
-      if (s) persistedStores[year] = toPersistedStore(s);
-    });
     saveSession({
       user: currentUser,
       year: selectedYear,
       view: activeView,
-      stores: persistedStores,
     });
-  }, [currentUser, selectedYear, activeView, stores]);
+  }, [currentUser, selectedYear, activeView]);
 
   // グローバルなシステムエラー信号を受信したら異常画面へ切り替える
   useEffect(() => {
@@ -182,6 +163,8 @@ function App() {
   useEffect(() => {
     if (!currentUser) return;
     let cancelled = false;
+    // 取得が終わるまでは各画面が「読み込み中」を表示する
+    setYearLoading(true);
     kadouRepository
       .loadYear(selectedYear)
       .then((loaded) => {
@@ -195,6 +178,10 @@ function App() {
         if (!notifySystemError(err)) {
           message.error(apiErrorMessage(err, messageInfo("E_KADOU_073")));
         }
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setYearLoading(false);
       });
     return () => {
       cancelled = true;
@@ -260,6 +247,12 @@ function App() {
 
   /** 実際の年度切替（切替後は要員稼動管理へ移動する） */
   const applyYearChange = useCallback((year: number) => {
+    // 切替先のデータは、前に開いたときの内容がメモリに残っている場合がある。
+    // 取得し直す前にいったん空にしておく（古いデータが表示されたままにならないように）。
+    setStores((prev) => ({ ...prev, [year]: createYearStore(year) }));
+    // 切替先の描画前に「読み込み中」を立てる
+    // （effect で立てると、再マウント直後の 1 描画分だけ空の表が待機表示なしで出る）
+    setYearLoading(true);
     setSelectedYear(year);
     setActiveView("work-status");
     setDirty(false);
@@ -594,6 +587,7 @@ function App() {
         defaultDepartments={defaultDepartments}
         employeeMaster={employeeMaster}
         initialWorkStatus={store.workStatus}
+        loading={yearLoading}
         onSave={handleSaveWorkStatus}
         onDirtyChange={setDirty}
         registerSaveHandler={registerSaveHandler}

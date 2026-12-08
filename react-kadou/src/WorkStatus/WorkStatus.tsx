@@ -383,6 +383,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   defaultDepartments,
   employeeMaster,
   initialWorkStatus,
+  loading = false,
   onSave,
   onDirtyChange,
   registerSaveHandler,
@@ -3274,6 +3275,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       {/* ツールバー: 表示範囲は当年（1月1日の週 〜 12月31日の週）に固定 */}
       <div className="ws-toolbar ws-toolbar-top">
         <Space wrap>
+          {loading && <Tag color="blue">読み込み中...</Tag>}
           <Tag color="green">
             表示範囲：{rangeLabel}（{weeks.length} / {allWeeks.length} 週）
           </Tag>
@@ -3283,7 +3285,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           <Button
             icon={<PlusOutlined />}
             onClick={handleAddRow}
-            disabled={pastYear}
+            disabled={pastYear || loading}
           >
             行追加
           </Button>
@@ -3291,7 +3293,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             type={selectMode ? "primary" : "default"}
             icon={<SelectOutlined />}
             onClick={() => toggleSelectMode(!selectMode)}
-            disabled={pastYear}
+            disabled={pastYear || loading}
           >
             {selectMode ? "複数選択解除" : "複数選択"}
           </Button>
@@ -3300,7 +3302,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             type={dirty ? "primary" : "default"}
             icon={<SaveOutlined />}
             onClick={handleSave}
-            disabled={!dirty || pastYear}
+            disabled={!dirty || pastYear || loading}
           >
             保存
           </Button>
@@ -3463,6 +3465,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           columns={columns}
           dataSource={tableRows}
           size="small"
+          // 年度データ取得中は表をスピン（読み込み中）で覆う
+          // ※リロード時はデータを復元しないため、取得が終わるまで表は空のまま待機する
+          loading={loading}
           // 1 ページ 15 行でページ送りする（縦スクロール領域は作らない）
           pagination={{
             current: tablePage,
