@@ -3369,7 +3369,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                 setPasteUnpaid(false);
               }}
               options={clipboardOptions}
-              style={{ minWidth: 200 }}
+              style={{ minWidth: 280, maxWidth: 280 }}
             />
             <Button
               type="primary"
