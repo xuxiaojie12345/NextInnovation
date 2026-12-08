@@ -89,6 +89,19 @@ const KEY_SEP = "|";
 /** 週セルのプロジェクト選択リストの最大幅（長い略称でも画面を覆わないようにする） */
 const WEEK_CELL_DROPDOWN_MAX_WIDTH = 280;
 
+/**
+ * 複数選択のドラッグ中、マウスがグリッドの端からこの距離（px）以内に入ったら
+ * 自動スクロールを開始する（Excel のドラッグ選択と同じ挙動）。
+ * この距離より外側ではスクロールしない。
+ */
+const AUTO_SCROLL_EDGE_PX = 40;
+
+/**
+ * 自動スクロールの速度（px / フレーム）。
+ * 端から 80px 以内では距離によらず常にこの速度でスクロールする（約 60fps で 1920px/秒）。
+ */
+const AUTO_SCROLL_STEP = 32;
+
 /** セルキー（行キー|週キー）を組み立てる */
 const cellKey = (rowKey: string, weekKey: string) =>
   `${rowKey}${KEY_SEP}${weekKey}`;
@@ -360,6 +373,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   // 貼り付け時に無償支援を付けるか（コピー元セル / 右クリックの「コピー」に合わせる）
   const [pasteUnpaid, setPasteUnpaid] = useState(false);
 
+  // ---- Ctrl+C / Ctrl+V 用のブロックコピー（既存のボタン貼り付けとは別系統） ----
+  // コピー順に並べたセル内容（projectId: null = 未割当 / unpaid: BUFFER か）
+  const [blockClipboard, setBlockClipboard] = useState<
+    { projectId: string | null; unpaid: boolean }[] | null
+  >(null);
+  // コピー時の方向（貼り付け方向もこれに従う）
+  const blockCopyDirRef = useRef<"horizontal" | "vertical">("horizontal");
+
   // ---- 無償支援（契約外・非計費）: 要員ID -> (週キー -> true) ----
   const [unpaid, setUnpaid] = useState<UnpaidMap>(() => ({
     ...initialWorkStatus.unpaid,
@@ -550,6 +571,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const didInitScrollRef = useRef(false);
   // 行追加後に最下部（追加行）へスクロールするためのフラグ
   const scrollToBottomRef = useRef(false);
+  // ドラッグ選択中に自動スクロールする方向（px/フレーム。0 = スクロールしない）
+  const autoScrollRef = useRef({ dx: 0, dy: 0 });
+  // 自動スクロール用の requestAnimationFrame ハンドル（0 = 停止中）
+  const autoScrollRafRef = useRef(0);
+  // ドラッグ中の最新マウス位置（自動スクロールの各フレームで選択を伸ばすのに使う）
+  const pointerRef = useRef({ x: 0, y: 0 });
 
   // ---- 下書き（表示行・割当・BUFFER）の操作 -------------------------
 
@@ -1783,6 +1810,175 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     [buildRange, currentMonday],
   );
 
+  /**
+   * ドラッグ中に自動スクロールを止める（deps を持たない安定関数）。
+   * マウスアップ / セル外への移動 / 画面モード切替時に呼ぶ。
+   */
+  const stopAutoScroll = useCallback(() => {
+    autoScrollRef.current.dx = 0;
+    autoScrollRef.current.dy = 0;
+    if (autoScrollRafRef.current) {
+      cancelAnimationFrame(autoScrollRafRef.current);
+      autoScrollRafRef.current = 0;
+    }
+  }, []);
+
+  /**
+   * マウスがグリッドのスクロール領域の端から 80px 以内に入っていれば、
+   * その方向へ一定速度（32px/フレーム）でスクロールする速度を返す。
+   * 80px より外側では 0（スクロールしない）。端の外側に出ている場合もスクロールする。
+   */
+  const calcAutoScrollVelocity = useCallback(
+    (body: HTMLElement, clientX: number, clientY: number) => {
+      const rect = body.getBoundingClientRect();
+      let dx = 0;
+      let dy = 0;
+      // 横方向（左端 / 右端）
+      if (clientX < rect.left + AUTO_SCROLL_EDGE_PX) {
+        dx = -AUTO_SCROLL_STEP;
+      } else if (clientX > rect.right - AUTO_SCROLL_EDGE_PX) {
+        dx = AUTO_SCROLL_STEP;
+      }
+      // 縦方向（上端 / 下端）
+      if (clientY < rect.top + AUTO_SCROLL_EDGE_PX) {
+        dy = -AUTO_SCROLL_STEP;
+      } else if (clientY > rect.bottom - AUTO_SCROLL_EDGE_PX) {
+        dy = AUTO_SCROLL_STEP;
+      }
+      return { dx, dy };
+    },
+    [],
+  );
+
+  /**
+   * スクロール位置から「現在のマウス位置に該当するセル」を推測して選択矩形を拡張する。
+   * ※自動スクロールでマウスが止まったままでも、新しく現れたセルまで選択を伸ばすために必要。
+   *   マウス直下に要素があればそれを優先し、無ければ座標計算で最近傍セルを探す。
+   */
+  const extendSelectionAtPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const startKey = dragStartRef.current;
+      if (!startKey) return;
+      // マウス直下にセル（チップ）があればそれを優先する
+      let rowKey: string | null = null;
+      let weekKey: string | null = null;
+      if (typeof document.elementFromPoint === "function") {
+        const chip = document.elementFromPoint(clientX, clientY)?.closest(".cell-chip");
+        if (chip) {
+          rowKey = chip.getAttribute("data-row-key");
+          weekKey = chip.getAttribute("data-week-key");
+        }
+      }
+      if (!rowKey || !weekKey) {
+        // スクロール領域の端（余白・ヘッダー・境界外）にいる場合は、
+        // スクロールで新しく現れた最後の行/最後の週へ選択を伸ばす
+        const body = tableWrapRef.current?.querySelector(".ant-table-body");
+        if (!(body instanceof HTMLElement)) return;
+        const chips = Array.from(body.querySelectorAll(".cell-chip"));
+        if (chips.length === 0) return;
+        const rects = chips.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            el,
+            cx: r.left + r.width / 2,
+            cy: r.top + r.height / 2,
+            rowKey: el.getAttribute("data-row-key"),
+            weekKey: el.getAttribute("data-week-key"),
+          };
+        });
+        // マウス位置に一番近い行と列をそれぞれ求める（横・縦の端で独立に伸ばす）
+        let nearestRow = rects[0];
+        let nearestCol = rects[0];
+        let rowDist = Infinity;
+        let colDist = Infinity;
+        rects.forEach((r) => {
+          const dr = Math.abs(r.cy - clientY);
+          if (dr < rowDist) {
+            rowDist = dr;
+            nearestRow = r;
+          }
+          const dc = Math.abs(r.cx - clientX);
+          if (dc < colDist) {
+            colDist = dc;
+            nearestCol = r;
+          }
+        });
+        rowKey = nearestRow.rowKey;
+        weekKey = nearestCol.weekKey;
+      }
+      if (!rowKey || !weekKey) return;
+      // 過去週は選択・編集できない（handleCellDragEnter と同じガード）
+      if (isPastWeek(weekKey, currentMonday)) return;
+      dragMovedRef.current = true;
+      const next = buildRange(startKey, cellKey(rowKey, weekKey));
+      if (next) setSelectedCells(next);
+    },
+    [buildRange, currentMonday],
+  );
+
+  /** 自動スクロールの 1 フレーム分（停止中なら何もしない） */
+  const autoScrollTick = useCallback(() => {
+    const { dx, dy } = autoScrollRef.current;
+    if (!dx && !dy) {
+      autoScrollRafRef.current = 0;
+      return;
+    }
+    const body = tableWrapRef.current?.querySelector(".ant-table-body");
+    if (!(body instanceof HTMLElement)) {
+      autoScrollRafRef.current = 0;
+      return;
+    }
+    if (dx) body.scrollLeft += dx;
+    if (dy) body.scrollTop += dy;
+    extendSelectionAtPoint(pointerRef.current.x, pointerRef.current.y);
+    autoScrollRafRef.current = requestAnimationFrame(autoScrollTick);
+  }, [extendSelectionAtPoint]);
+
+  /** 自動スクロールを開始する（多重起動しない） */
+  const startAutoScroll = useCallback(() => {
+    if (autoScrollRafRef.current) return;
+    if (typeof requestAnimationFrame !== "function") return;
+    autoScrollRafRef.current = requestAnimationFrame(autoScrollTick);
+  }, [autoScrollTick]);
+
+  /**
+   * ドラッグ中のマウス位置を追跡し、端に寄ったら自動スクロールを開始する。
+   * ※通常クリック（動かさずに離す）でも「端に寄っただけで選択が動く」ことが
+   *   無いよう、実際にマウスが動いたときだけ有効化する。
+   */
+  useEffect(() => {
+    if (!selectMode) return;
+    const onMove = (e: MouseEvent) => {
+      if (!dragStartRef.current) {
+        stopAutoScroll();
+        return;
+      }
+      const body = tableWrapRef.current?.querySelector(".ant-table-body");
+      if (!(body instanceof HTMLElement)) return;
+      pointerRef.current = { x: e.clientX, y: e.clientY };
+      const v = calcAutoScrollVelocity(body, e.clientX, e.clientY);
+      const canScrollX = body.scrollWidth > body.clientWidth;
+      const canScrollY = body.scrollHeight > body.clientHeight;
+      autoScrollRef.current = {
+        dx: canScrollX ? v.dx : 0,
+        dy: canScrollY ? v.dy : 0,
+      };
+      if (autoScrollRef.current.dx || autoScrollRef.current.dy) {
+        startAutoScroll();
+      } else {
+        stopAutoScroll();
+      }
+    };
+    window.addEventListener("mousemove", onMove);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      stopAutoScroll();
+    };
+  }, [selectMode, calcAutoScrollVelocity, startAutoScroll, stopAutoScroll]);
+
+  /** アンマウント時に自動スクロールを止める */
+  useEffect(() => stopAutoScroll, [stopAutoScroll]);
+
   /** マウスアップ: ドラッグせずに離した場合はクリック（1セル ON/OFF） */
   useEffect(() => {
     if (!selectMode) return;
@@ -1791,6 +1987,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       const moved = dragMovedRef.current;
       dragStartRef.current = null;
       dragMovedRef.current = false;
+      stopAutoScroll();
       if (startKey && !moved) {
         setSelectedCells((prev) => {
           const next = new Set(prev);
@@ -1802,7 +1999,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     };
     window.addEventListener("mouseup", onMouseUp);
     return () => window.removeEventListener("mouseup", onMouseUp);
-  }, [selectMode]);
+  }, [selectMode, stopAutoScroll]);
 
   /** 週が変わって過去になったセルは選択から外す */
   useEffect(() => {
@@ -2002,6 +2199,249 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     });
     return n;
   }, [selectedCells, assignment, employeeNoByRowKey]);
+
+  /**
+   * 選択セルの行/列インデックス範囲（表示順）。
+   * 1 セルも取れない（フィルタ等で見つからない）場合は null。
+   */
+  const selectedBounds = useCallback(() => {
+    let r0 = Infinity;
+    let r1 = -Infinity;
+    let c0 = Infinity;
+    let c1 = -Infinity;
+    selectedCells.forEach((key) => {
+      const { rowKey, weekKey } = parseCellKey(key);
+      const r = rowIndexByKey.get(rowKey);
+      const c = weekIndexByKey.get(weekKey);
+      if (r === undefined || c === undefined) return;
+      r0 = Math.min(r0, r);
+      r1 = Math.max(r1, r);
+      c0 = Math.min(c0, c);
+      c1 = Math.max(c1, c);
+    });
+    if (r0 === Infinity || c0 === Infinity) return null;
+    return { r0, r1, c0, c1 };
+  }, [selectedCells, rowIndexByKey, weekIndexByKey]);
+
+  /**
+   * Ctrl+C: 選択中のセル内容をコピー順に記録する。
+   * - 単一セル / 連続した一行 / 連続した一列 のみコピー可能
+   * - 矩形（n行×m列, n,m>1）→ 一行または一列のみの警告
+   * - 不連続な選択（A1,B2,D8 のような飛び飛び）→ 複数選択範囲の警告
+   */
+  const handleBlockCopy = useCallback(() => {
+    if (selectedCells.size === 0) {
+      message.warning(messageInfo("W_KADOU_050"));
+      return;
+    }
+    const b = selectedBounds();
+    if (!b) return;
+    const rows = b.r1 - b.r0 + 1;
+    const cols = b.c1 - b.c0 + 1;
+    // 選択したセル数が外接矩形の面積と一致しない = 不連続（飛び飛び）選択
+    if (selectedCells.size !== rows * cols) {
+      message.warning(messageInfo("E_KADOU_131"));
+      return;
+    }
+    if (rows > 1 && cols > 1) {
+      message.warning(messageInfo("E_KADOU_130"));
+      return;
+    }
+    const dir: "horizontal" | "vertical" = cols > 1 ? "horizontal" : "vertical";
+    const items: { projectId: string | null; unpaid: boolean }[] = [];
+    if (dir === "horizontal") {
+      for (let c = b.c0; c <= b.c1; c += 1) {
+        const weekKey = weeks[c]?.key;
+        const rowKey = visiblePersonnel[b.r0]?.key;
+        const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
+        const pid = employeeNo && weekKey ? (assignment[employeeNo]?.[weekKey] ?? null) : null;
+        items.push({ projectId: pid, unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey) });
+      }
+    } else {
+      for (let r = b.r0; r <= b.r1; r += 1) {
+        const rowKey = visiblePersonnel[r]?.key;
+        const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
+        const weekKey = weeks[b.c0]?.key;
+        const pid = employeeNo && weekKey ? (assignment[employeeNo]?.[weekKey] ?? null) : null;
+        items.push({ projectId: pid, unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey) });
+      }
+    }
+    blockCopyDirRef.current = dir;
+    setBlockClipboard(items);
+    message.info(
+      messageInfo("I_KADOU_028", [messageInfo("I_KADOU_037", [items.length])]),
+    );
+  }, [
+    selectedCells,
+    selectedBounds,
+    weeks,
+    visiblePersonnel,
+    employeeNoByRowKey,
+    assignment,
+    isUnpaidAt,
+  ]);
+
+  /**
+   * Ctrl+V: コピーした内容を貼り付ける。
+   * - 貼り付け方向はコピー時の方向（横→右 / 縦→下）
+   * - 貼り付け先が不連続・不規則な選択の場合は、選択セルを「上→下、左→右」の順に
+   *   並べてコピー内容を順番に 1 対 1 で入れる（選んだそのセルに入る = 最上行に寄らない）
+   * - 貼り付け先が連続した矩形の場合は、左上を起点に方向に従ってコピー長ぶん展開する
+   * - 過去週のセルは飛ばす。null は未割当（BUFFER も解除）
+   */
+  const handleBlockPaste = useCallback(() => {
+    const items = blockClipboard;
+    if (!items || items.length === 0) {
+      message.warning(messageInfo("W_KADOU_052"));
+      return;
+    }
+    if (selectedCells.size === 0) {
+      message.warning(messageInfo("W_KADOU_051"));
+      return;
+    }
+    const b = selectedBounds();
+    if (!b) return;
+    const dir = blockCopyDirRef.current;
+
+    /** 書き込み対象（社員番号・週キー）を 1 セルずつ集める */
+    const applyCell = (employeeNo: string, weekKey: string, item: { projectId: string | null; unpaid: boolean }) => {
+      setAssignment((prev) => {
+        const cell = { ...(prev[employeeNo] ?? {}) };
+        if (item.projectId === null) delete cell[weekKey];
+        else cell[weekKey] = item.projectId;
+        return { ...prev, [employeeNo]: cell };
+      });
+      if (item.projectId !== null && item.unpaid) {
+        setUnpaid((prev) => {
+          const cell = { ...(prev[employeeNo] ?? {}) };
+          cell[weekKey] = true;
+          return { ...prev, [employeeNo]: cell };
+        });
+      } else {
+        setUnpaid((prev) => {
+          if (!prev[employeeNo]?.[weekKey]) return prev;
+          const cell = { ...prev[employeeNo] };
+          delete cell[weekKey];
+          return { ...prev, [employeeNo]: cell };
+        });
+      }
+      markCellChanged(employeeNo, weekKey);
+    };
+
+    const written = new Set<string>();
+    let count = 0;
+    const pasteOne = (rowIdx: number, colIdx: number, item: { projectId: string | null; unpaid: boolean }) => {
+      const row = visiblePersonnel[rowIdx];
+      const wk = weeks[colIdx];
+      if (!row || !wk) return;
+      if (isPastWeek(wk.key, currentMonday)) return;
+      if (!isWeekActive(row, wk.key)) return;
+      const employeeNo = employeeNoByRowKey.get(row.key);
+      if (!employeeNo) return;
+      applyCell(employeeNo, wk.key, item);
+      written.add(cellKey(row.key, wk.key));
+      count += 1;
+    };
+
+    // 貼り付け先の選択が連続した矩形か（不連続なら 1 対 1 で入れる）
+    const selRows = b.r1 - b.r0 + 1;
+    const selCols = b.c1 - b.c0 + 1;
+    const isContiguous = selectedCells.size === selRows * selCols;
+
+    if (!isContiguous) {
+      // 不連続・不規則な選択: 各選択セルを「貼り付け開始点」として、
+      // コピーした方向へコピー長ぶん展開する（Excel の貼り付けと同じ）。
+      //  ・コピー元が 1 セルなら、各選択セル 1 つだけ貼る
+      //  ・範囲が重なる場合は後から書いた方が優先（上書き）
+      const ordered = [...selectedCells]
+        .map((key) => {
+          const { rowKey, weekKey } = parseCellKey(key);
+          return {
+            key,
+            r: rowIndexByKey.get(rowKey) ?? Number.MAX_SAFE_INTEGER,
+            c: weekIndexByKey.get(weekKey) ?? Number.MAX_SAFE_INTEGER,
+          };
+        })
+        .sort((x, y) => (x.r - y.r) || (x.c - y.c));
+      ordered.forEach((cell) => {
+        for (let i = 0; i < items.length; i += 1) {
+          if (dir === "horizontal") {
+            pasteOne(cell.r, cell.c + i, items[i]);
+          } else {
+            pasteOne(cell.r + i, cell.c, items[i]);
+          }
+        }
+      });
+    } else if (dir === "horizontal") {
+      // 横向きコピー: 選択範囲の各行ごとに、右方向へ展開する
+      //  コピー元が 1 セルのときだけ、選択範囲いっぱいに繰り返し貼る（Excel と同じ）
+      //  2 セル以上のコピーはコピー長ぶんだけ貼る（余った選択セルはそのまま）
+      const span =
+        items.length === 1 ? Math.max(selCols, 1) : items.length;
+      for (let r = b.r0; r <= b.r1; r += 1) {
+        for (let i = 0; i < span; i += 1) {
+          pasteOne(r, b.c0 + i, items[i % items.length]);
+        }
+      }
+    } else {
+      // 縦向きコピー: 選択範囲の各列ごとに、下方向へ展開する
+      const span =
+        items.length === 1 ? Math.max(selRows, 1) : items.length;
+      for (let c = b.c0; c <= b.c1; c += 1) {
+        for (let i = 0; i < span; i += 1) {
+          pasteOne(b.r0 + i, c, items[i % items.length]);
+        }
+      }
+    }
+    if (count === 0) {
+      message.warning(messageInfo("W_KADOU_049"));
+      return;
+    }
+    setSelectedCells(written);
+    setDirty(true);
+    message.success(messageInfo("I_KADOU_038", [count]));
+  }, [
+    blockClipboard,
+    selectedCells,
+    selectedBounds,
+    rowIndexByKey,
+    weekIndexByKey,
+    visiblePersonnel,
+    weeks,
+    employeeNoByRowKey,
+    currentMonday,
+    markCellChanged,
+  ]);
+
+  /**
+   * Ctrl+C / Ctrl+V によるブロックコピー・貼り付け。
+   * ※既存のボタン（コピー / 貼り付け）とは別系統で、互いに影響しない。
+   */
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ctrl / Cmd + C / V のみ
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (key !== "c" && key !== "v") return;
+      // 入力欄・セレクト等でのコピー/貼り付けはブラウザに任せる
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName?.toLowerCase();
+      if (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        el?.isContentEditable
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (key === "c") handleBlockCopy();
+      else handleBlockPaste();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectMode, handleBlockCopy, handleBlockPaste]);
 
   // ---- セルの右クリックメニュー（無償支援の設定/解除・コピー・クリア） ----
   /** セルの右クリックメニューを開く */
@@ -2354,6 +2794,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                     className={`cell-chip${sel ? " cell-chip-selected" : ""}${
                       prj ? "" : " cell-chip-empty"
                     }`}
+                    data-row-key={row.key}
+                    data-week-key={w.key}
                     onMouseDown={(e) => {
                       if (!e.shiftKey) e.preventDefault();
                       handleCellMouseDown(row.key, w.key, e.shiftKey);
