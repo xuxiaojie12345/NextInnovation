@@ -381,6 +381,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
   // ---- 下書き（保存するまで確定しない編集内容）------------------------
   // 未保存の変更があるか
+  // ※初期値は false（＝非活性）。初期表示は「保存済みデータそのもの」なので
+  //   未保存の変更は無く、初回描画から「保存」ボタンを活性にしない。
   const [dirty, setDirty] = useState(false);
 
   // ---- 表示行（要員マスタとは別。行追加・行削除はこの並びだけを変える）----
@@ -543,31 +545,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   // バックエンドの取得（loadYear）完了後に initialWorkStatus が差し替えられるため、
   // 未編集（!dirty）の間に限って初期値を下書きへ取り込む。
   // ※年度切替時は本コンポーネント自体が作り直されるため、ここは同一画面の初回取得を想定。
+  // ※取り込みは、下の「未保存有無（dirty）の再計算」と同じ effect 内で行う
+  //   （別々の effect にすると、取り込み直後の再計算が「古い下書き × 新しい保存データ」を
+  //     比較してしまい、一瞬だけ未保存ありになるため）。
   const workStatusRef = useRef<WorkStatusData>(initialWorkStatus);
-  useEffect(() => {
-    if (initialWorkStatus === workStatusRef.current) return;
-    workStatusRef.current = initialWorkStatus;
-    if (dirty) return; // 編集中はサーバー取得で上書きしない
-    setDraftRows(
-      (initialWorkStatus.rows ?? []).map((row, i) => ({
-        ...row,
-        key: row.key || `r-${i + 1}`,
-        departmentId:
-          row.departmentId ||
-          employeeMaster.get(row.employeeNo)?.departmentId ||
-          "",
-      })),
-    );
-    setAssignment({ ...initialWorkStatus.assignment });
-    setUnpaid({ ...initialWorkStatus.unpaid });
-    versionsRef.current = initialWorkStatus.versions ?? {};
-    setChangedCells((prev) => (prev.size === 0 ? prev : new Set()));
-    setRenumberedEmployees((prev) => (prev.length === 0 ? prev : []));
-    setSavedBaseline({
-      assignment: initialWorkStatus.assignment,
-      unpaid: initialWorkStatus.unpaid,
-    });
-  }, [initialWorkStatus, dirty, employeeMaster]);
 
   /**
    * 下書きが保存済みデータ（initialWorkStatus）と同一か。
@@ -633,14 +614,66 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     [initialWorkStatus, employeeMaster],
   );
 
-  // 下書きと保存済みデータの差分から未保存有無を更新する
-  // （備考は行・割当とは別に保持しているため、変更があれば未保存とする）
+  /**
+   * 保存データ（initialWorkStatus）の下書きへの取り込みと、未保存有無（dirty）の再計算。
+   *
+   * 「保存」ボタンの活性はこの dirty で決まる。初期表示では
+   * ①マウント（保存データ未取得）→ ②バックエンド取得完了（保存データ差し替え）
+   * の 2 段階で下書きが作り直されるため、**この 2 つを 1 つの effect にまとめている**。
+   *
+   * 理由: 取り込みと再計算を別々の effect にすると、取り込みを行ったコミットでは
+   *       state の更新がまだ反映されておらず、再計算側は
+   *       「古い下書き（0 行）× 新しい保存データ（例: 200 行）」を比較してしまい、
+   *       行数不一致 → 一瞬だけ dirty = true（＝保存ボタンが活性）になる。
+   *       そのため取り込みを行ったコミットでは再計算をスキップする
+   *       （次の render で下書き＝保存データとなり、dirty = false のまま確定する）。
+   */
   useEffect(() => {
+    // ---- 保存データ → 下書きへ取り込み（未編集のときだけ）----
+    if (initialWorkStatus !== workStatusRef.current) {
+      workStatusRef.current = initialWorkStatus;
+      if (!dirty) {
+        setDraftRows(
+          (initialWorkStatus.rows ?? []).map((row, i) => ({
+            ...row,
+            key: row.key || `r-${i + 1}`,
+            departmentId:
+              row.departmentId ||
+              employeeMaster.get(row.employeeNo)?.departmentId ||
+              "",
+          })),
+        );
+        setAssignment({ ...initialWorkStatus.assignment });
+        setUnpaid({ ...initialWorkStatus.unpaid });
+        versionsRef.current = initialWorkStatus.versions ?? {};
+        setChangedCells((prev) => (prev.size === 0 ? prev : new Set()));
+        setRenumberedEmployees((prev) => (prev.length === 0 ? prev : []));
+        setSavedBaseline({
+          assignment: initialWorkStatus.assignment,
+          unpaid: initialWorkStatus.unpaid,
+        });
+        // このコミットの下書きはまだ古い値なので、dirty は再計算しない
+        // （下書きが更新された次の render で「下書き = 保存データ」として計算される）
+        return;
+      }
+    }
+
+    // ---- 下書きと保存済みデータの差分から未保存有無を更新する ----
+    // （備考は行・割当とは別に保持しているため、変更があれば未保存とする）
     const next =
       !isDraftEqualToSaved(draftRows, assignment, unpaid) ||
       Object.keys(leavePlanEdits).length > 0;
     setDirty((prev) => (prev === next ? prev : next));
-  }, [draftRows, assignment, unpaid, isDraftEqualToSaved, leavePlanEdits]);
+  }, [
+    initialWorkStatus,
+    dirty,
+    employeeMaster,
+    draftRows,
+    assignment,
+    unpaid,
+    leavePlanEdits,
+    isDraftEqualToSaved,
+  ]);
 
   // 今週の月曜（過去週の判定基準）。
   const [currentMonday, setCurrentMonday] = useState<string>(() =>
