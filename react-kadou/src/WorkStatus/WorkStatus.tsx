@@ -19,6 +19,7 @@ import {
   Space,
   Table,
   Tag,
+  theme,
   Tooltip,
   Typography,
 } from "antd";
@@ -101,6 +102,15 @@ const AUTO_SCROLL_EDGE_PX = 40;
  * 端から 80px 以内では距離によらず常にこの速度でスクロールする（約 60fps で 1920px/秒）。
  */
 const AUTO_SCROLL_STEP = 32;
+
+/**
+ * 1 ページに表示する行数。
+ *
+ * 要員 × 週（例: 200 名 × 53 週 = 10,600 セル）を一度に描画すると、
+ * DOM が数万要素になり初期表示が数十秒かかる。
+ * 1 ページ 15 行に区切ることで描画対象を 1/10 以下に抑える。
+ */
+const PAGE_SIZE = 15;
 
 /** セルキー（行キー|週キー）を組み立てる */
 const cellKey = (rowKey: string, weekKey: string) =>
@@ -200,49 +210,156 @@ const EmployeeNoInput: React.FC<EmployeeNoInputProps> = ({
   );
 };
 
+/** 週セルのドロップダウン矢印（antd Select と同一の SVG をそのまま出力する） */
+const WEEK_CELL_ARROW_PATH =
+  "M884 256h-75c-5.1 0-9.9 2.5-12.9 6.6L512 654.2 227.9 262.6c-3-4.1-7.8-6.6-12.9-6.6h-75c-6.5 0-10.3 7.4-6.5 12.7l352.6 486.1c12.8 17.6 39 17.6 51.7 0l352.6-486.1c3.9-5.3.1-12.7-6.4-12.7z";
+
+/** セルごとにオブジェクトを作らないよう、固定スタイルはモジュール定数にする */
+const WEEK_CELL_SELECT_STYLE: React.CSSProperties = { width: "100%" };
+const WEEK_CELL_ARROW_STYLE: React.CSSProperties = { userSelect: "none" };
+
 /**
  * 週セル（プロジェクトの選択）
- * 全年（53週×要員）のセルがあるため、memo 化して「値が変わったセル」だけ再描画する
+ *
+ * 全体で 1 万セル以上（要員 × 53 週）になるため、**通常は antd の Select をマウントしない**。
+ * クリックされるまでは antd Select と同じ class / 構造の静的マークアップだけを描画し、
+ * クリックされたセルだけ本物の Select をマウントして編集する（見た目は従来と同一）。
  */
 const WeekCell = React.memo(
   ({
     personId,
     weekKey,
     value,
+    label,
     isUnpaid,
     options,
+    hashId,
     onChangeProject,
     onOpenMenu,
-  }: WeekCellProps) => (
-    <div
-      className={`ws-week-cell${isUnpaid ? " ws-week-cell-unpaid" : ""}`}
-      title={isUnpaid ? "BUFFER（契約外・非計費）" : undefined}
-      // 右クリックはコンテキストメニューのみ（項目の選択リストを開かない）
-      onMouseDownCapture={(e) => {
-        if (e.button !== 0) e.stopPropagation();
-      }}
-      onContextMenu={(e) => onOpenMenu(personId, weekKey, e)}
-    >
-      <Select
-        size="small"
-        allowClear
-        placeholder="－"
-        value={value ?? undefined}
-        options={options}
-        onChange={(v?: string) => onChangeProject(personId, weekKey, v)}
-        style={{ width: "100%" }}
-        showSearch
-        optionFilterProp="label"
-        popupMatchSelectWidth={false}
-        // 長い略称でもリストが画面幅いっぱいに広がらないよう最大幅を制限する
-        styles={{ popup: { root: { maxWidth: WEEK_CELL_DROPDOWN_MAX_WIDTH } } }}
-        // 無償支援のセルは矢印アイコンの位置に「BUFFER」バッジを表示する
-        suffixIcon={
-          isUnpaid ? <span className="ws-unpaid-badge">BUFFER</span> : undefined
-        }
-      />
-    </div>
-  ),
+  }: WeekCellProps) => {
+    // このセルを編集中か（= 本物の Select をマウントしているか）
+    const [editing, setEditing] = useState(false);
+    // ドロップダウンの開閉（編集を開始したら開いた状態で始める）
+    const [open, setOpen] = useState(true);
+
+    /** セルの外側（表・他セル）を触ったら編集を終える */
+    const endEdit = useCallback(() => {
+      setEditing(false);
+      setOpen(false);
+    }, []);
+
+    const cellClassName = `ws-week-cell${isUnpaid ? " ws-week-cell-unpaid" : ""}`;
+    const cellTitle = isUnpaid ? "BUFFER（契約外・非計費）" : undefined;
+
+    // ---- 編集中: 本物の Select（従来と同じ挙動） ----
+    if (editing) {
+      return (
+        <div
+          className={cellClassName}
+          title={cellTitle}
+          onMouseDownCapture={(e) => {
+            if (e.button !== 0) e.stopPropagation();
+          }}
+          onContextMenu={(e) => onOpenMenu(personId, weekKey, e)}
+        >
+          <Select
+            size="small"
+            autoFocus
+            open={open}
+            allowClear
+            placeholder="－"
+            value={value ?? undefined}
+            options={options}
+            onChange={(v?: string) => {
+              onChangeProject(personId, weekKey, v);
+              endEdit();
+            }}
+            onOpenChange={(next) => {
+              setOpen(next);
+              // ドロップダウンが閉じたら編集終了（外側クリック / Esc / 選択後）
+              if (!next) setEditing(false);
+            }}
+            onBlur={endEdit}
+            style={WEEK_CELL_SELECT_STYLE}
+            showSearch
+            optionFilterProp="label"
+            popupMatchSelectWidth={false}
+            // 長い略称でもリストが画面幅いっぱいに広がらないよう最大幅を制限する
+            styles={{
+              popup: { root: { maxWidth: WEEK_CELL_DROPDOWN_MAX_WIDTH } },
+            }}
+            // 無償支援のセルは矢印アイコンの位置に「BUFFER」バッジを表示する
+            suffixIcon={
+              isUnpaid ? (
+                <span className="ws-unpaid-badge">BUFFER</span>
+              ) : undefined
+            }
+          />
+        </div>
+      );
+    }
+
+    // ---- 通常時: antd Select と同じ見た目の静的マークアップ（クリックで編集開始） ----
+    return (
+      <div
+        className={cellClassName}
+        title={cellTitle}
+        // 右クリックはコンテキストメニューのみ（項目の選択リストを開かない）
+        onMouseDownCapture={(e) => {
+          if (e.button !== 0) e.stopPropagation();
+        }}
+        onContextMenu={(e) => onOpenMenu(personId, weekKey, e)}
+      >
+        <div
+          className={`ant-select ant-select-sm ant-select-outlined ${hashId} ant-select-single ant-select-allow-clear ant-select-show-arrow ant-select-show-search`}
+          style={WEEK_CELL_SELECT_STYLE}
+          onClick={() => {
+            setOpen(true);
+            setEditing(true);
+          }}
+        >
+          <div className="ant-select-selector">
+            <span className="ant-select-selection-wrap">
+              {label ? (
+                <span className="ant-select-selection-item" title={label}>
+                  {label}
+                </span>
+              ) : (
+                <span className="ant-select-selection-placeholder">－</span>
+              )}
+            </span>
+          </div>
+          <span
+            className="ant-select-arrow"
+            aria-hidden="true"
+            style={WEEK_CELL_ARROW_STYLE}
+          >
+            {isUnpaid ? (
+              <span className="ws-unpaid-badge">BUFFER</span>
+            ) : (
+              <span
+                role="img"
+                aria-label="down"
+                className="anticon anticon-down ant-select-suffix"
+              >
+                <svg
+                  viewBox="64 64 896 896"
+                  focusable="false"
+                  data-icon="down"
+                  width="1em"
+                  height="1em"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d={WEEK_CELL_ARROW_PATH} />
+                </svg>
+              </span>
+            )}
+          </span>
+        </div>
+      </div>
+    );
+  },
 );
 
 /**
@@ -259,6 +376,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   onDirtyChange,
   registerSaveHandler,
 }) => {
+  // antd のスタイルスコープ（セルの静的マークアップを Select と同じ見た目にするため）
+  const { hashId } = theme.useToken();
+
   // ---- 下書き（保存するまで確定しない編集内容）------------------------
   // 未保存の変更があるか
   const [dirty, setDirty] = useState(false);
@@ -565,12 +685,30 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const [transferWeekKey, setTransferWeekKey] = useState<string | undefined>();
 
   // ---- グリッドの初期表示位置（当月の列を左端に表示する） ----
-  // テーブル全体のラッパー（.ant-table-body を探して水平スクロールする）
+  // テーブル全体のラッパー（中の横スクロール要素を探して水平スクロールする）
   const tableWrapRef = useRef<HTMLDivElement>(null);
   // 初期スクロールを 1 度だけ実行するためのフラグ
   const didInitScrollRef = useRef(false);
-  // 行追加後に最下部（追加行）へスクロールするためのフラグ
-  const scrollToBottomRef = useRef(false);
+
+  /**
+   * グリッドの横スクロール要素を返す。
+   * ※scroll.y を指定しない場合、rc-table は `.ant-table-body` ではなく
+   *   `.ant-table-content` を唯一のスクロール領域として描画する。
+   *   （scroll.y の有無で構造が変わるため、両方を受け付ける）
+   */
+  const getScrollEl = useCallback((): HTMLElement | null => {
+    const wrap = tableWrapRef.current;
+    if (!wrap) return null;
+    return wrap.querySelector<HTMLElement>(
+      ".ant-table-body, .ant-table-content",
+    );
+  }, []);
+
+  // ---- ページング（1 ページ PAGE_SIZE 行） ----
+  // ※scroll.y を指定しないため、縦方向はページ送りで代替する
+  const [tablePage, setTablePage] = useState(1);
+  // 行追加後に最終ページ（追加した行）へ移動するためのフラグ
+  const gotoLastPageRef = useRef(false);
   // ドラッグ選択中に自動スクロールする方向（px/フレーム。0 = スクロールしない）
   const autoScrollRef = useRef({ dx: 0, dy: 0 });
   // 自動スクロール用の requestAnimationFrame ハンドル（0 = 停止中）
@@ -803,8 +941,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       next.add(key);
       return next;
     });
-    // 追加した行（表の最下部）が見えるようスクロールする
-    scrollToBottomRef.current = true;
+    // 追加した行（最終ページの末尾）が見えるよう、最終ページへ移動する
+    gotoLastPageRef.current = true;
     setDirty(true);
     message.success(messageInfo("I_KADOU_024"));
   }, [nextRowKey, pastYear]);
@@ -1556,14 +1694,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     // レイアウト確定後にスクロールする（フレームを 2 回待つ）
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        const body = tableWrapRef.current?.querySelector(".ant-table-body");
-        if (!(body instanceof HTMLElement)) return;
+        const body = getScrollEl();
+        if (!body) return;
         const target = weeksBefore * WEEK_COL_WIDTH;
         const max = Math.max(0, body.scrollWidth - body.clientWidth);
         body.scrollLeft = Math.min(target, max);
       });
     });
-  }, [monthGroups, year]);
+  }, [monthGroups, year, getScrollEl]);
 
   /** 1セルの「無償支援（契約外・非計費）」フラグを解除する */
   const clearUnpaidAt = useCallback(
@@ -1863,7 +2001,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       let rowKey: string | null = null;
       let weekKey: string | null = null;
       if (typeof document.elementFromPoint === "function") {
-        const chip = document.elementFromPoint(clientX, clientY)?.closest(".cell-chip");
+        const chip = document
+          .elementFromPoint(clientX, clientY)
+          ?.closest(".cell-chip");
         if (chip) {
           rowKey = chip.getAttribute("data-row-key");
           weekKey = chip.getAttribute("data-week-key");
@@ -1872,8 +2012,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (!rowKey || !weekKey) {
         // スクロール領域の端（余白・ヘッダー・境界外）にいる場合は、
         // スクロールで新しく現れた最後の行/最後の週へ選択を伸ばす
-        const body = tableWrapRef.current?.querySelector(".ant-table-body");
-        if (!(body instanceof HTMLElement)) return;
+        const body = getScrollEl();
+        if (!body) return;
         const chips = Array.from(body.querySelectorAll(".cell-chip"));
         if (chips.length === 0) return;
         const rects = chips.map((el) => {
@@ -1913,7 +2053,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       const next = buildRange(startKey, cellKey(rowKey, weekKey));
       if (next) setSelectedCells(next);
     },
-    [buildRange, currentMonday],
+    [buildRange, currentMonday, getScrollEl],
   );
 
   /** 自動スクロールの 1 フレーム分（停止中なら何もしない） */
@@ -1923,8 +2063,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       autoScrollRafRef.current = 0;
       return;
     }
-    const body = tableWrapRef.current?.querySelector(".ant-table-body");
-    if (!(body instanceof HTMLElement)) {
+    const body = getScrollEl();
+    if (!body) {
       autoScrollRafRef.current = 0;
       return;
     }
@@ -1932,7 +2072,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     if (dy) body.scrollTop += dy;
     extendSelectionAtPoint(pointerRef.current.x, pointerRef.current.y);
     autoScrollRafRef.current = requestAnimationFrame(autoScrollTick);
-  }, [extendSelectionAtPoint]);
+  }, [extendSelectionAtPoint, getScrollEl]);
 
   /** 自動スクロールを開始する（多重起動しない） */
   const startAutoScroll = useCallback(() => {
@@ -1953,8 +2093,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         stopAutoScroll();
         return;
       }
-      const body = tableWrapRef.current?.querySelector(".ant-table-body");
-      if (!(body instanceof HTMLElement)) return;
+      const body = getScrollEl();
+      if (!body) return;
       pointerRef.current = { x: e.clientX, y: e.clientY };
       const v = calcAutoScrollVelocity(body, e.clientX, e.clientY);
       const canScrollX = body.scrollWidth > body.clientWidth;
@@ -1974,7 +2114,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       window.removeEventListener("mousemove", onMove);
       stopAutoScroll();
     };
-  }, [selectMode, calcAutoScrollVelocity, startAutoScroll, stopAutoScroll]);
+  }, [
+    selectMode,
+    calcAutoScrollVelocity,
+    startAutoScroll,
+    stopAutoScroll,
+    getScrollEl,
+  ]);
 
   /** アンマウント時に自動スクロールを止める */
   useEffect(() => stopAutoScroll, [stopAutoScroll]);
@@ -2254,16 +2400,28 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         const weekKey = weeks[c]?.key;
         const rowKey = visiblePersonnel[b.r0]?.key;
         const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
-        const pid = employeeNo && weekKey ? (assignment[employeeNo]?.[weekKey] ?? null) : null;
-        items.push({ projectId: pid, unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey) });
+        const pid =
+          employeeNo && weekKey
+            ? (assignment[employeeNo]?.[weekKey] ?? null)
+            : null;
+        items.push({
+          projectId: pid,
+          unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey),
+        });
       }
     } else {
       for (let r = b.r0; r <= b.r1; r += 1) {
         const rowKey = visiblePersonnel[r]?.key;
         const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
         const weekKey = weeks[b.c0]?.key;
-        const pid = employeeNo && weekKey ? (assignment[employeeNo]?.[weekKey] ?? null) : null;
-        items.push({ projectId: pid, unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey) });
+        const pid =
+          employeeNo && weekKey
+            ? (assignment[employeeNo]?.[weekKey] ?? null)
+            : null;
+        items.push({
+          projectId: pid,
+          unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey),
+        });
       }
     }
     blockCopyDirRef.current = dir;
@@ -2304,7 +2462,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     const dir = blockCopyDirRef.current;
 
     /** 書き込み対象（社員番号・週キー）を 1 セルずつ集める */
-    const applyCell = (employeeNo: string, weekKey: string, item: { projectId: string | null; unpaid: boolean }) => {
+    const applyCell = (
+      employeeNo: string,
+      weekKey: string,
+      item: { projectId: string | null; unpaid: boolean },
+    ) => {
       setAssignment((prev) => {
         const cell = { ...(prev[employeeNo] ?? {}) };
         if (item.projectId === null) delete cell[weekKey];
@@ -2330,7 +2492,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
     const written = new Set<string>();
     let count = 0;
-    const pasteOne = (rowIdx: number, colIdx: number, item: { projectId: string | null; unpaid: boolean }) => {
+    const pasteOne = (
+      rowIdx: number,
+      colIdx: number,
+      item: { projectId: string | null; unpaid: boolean },
+    ) => {
       const row = visiblePersonnel[rowIdx];
       const wk = weeks[colIdx];
       if (!row || !wk) return;
@@ -2362,7 +2528,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             c: weekIndexByKey.get(weekKey) ?? Number.MAX_SAFE_INTEGER,
           };
         })
-        .sort((x, y) => (x.r - y.r) || (x.c - y.c));
+        .sort((x, y) => x.r - y.r || x.c - y.c);
       ordered.forEach((cell) => {
         for (let i = 0; i < items.length; i += 1) {
           if (dir === "horizontal") {
@@ -2376,8 +2542,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // 横向きコピー: 選択範囲の各行ごとに、右方向へ展開する
       //  コピー元が 1 セルのときだけ、選択範囲いっぱいに繰り返し貼る（Excel と同じ）
       //  2 セル以上のコピーはコピー長ぶんだけ貼る（余った選択セルはそのまま）
-      const span =
-        items.length === 1 ? Math.max(selCols, 1) : items.length;
+      const span = items.length === 1 ? Math.max(selCols, 1) : items.length;
       for (let r = b.r0; r <= b.r1; r += 1) {
         for (let i = 0; i < span; i += 1) {
           pasteOne(r, b.c0 + i, items[i % items.length]);
@@ -2385,8 +2550,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }
     } else {
       // 縦向きコピー: 選択範囲の各列ごとに、下方向へ展開する
-      const span =
-        items.length === 1 ? Math.max(selRows, 1) : items.length;
+      const span = items.length === 1 ? Math.max(selRows, 1) : items.length;
       for (let c = b.c0; c <= b.c1; c += 1) {
         for (let i = 0; i < span; i += 1) {
           pasteOne(b.r0 + i, c, items[i % items.length]);
@@ -2820,14 +2984,18 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               );
             }
             // 通常モード: セル内プルダウンで個別編集
+            // ※クリックされるまで antd Select はマウントしない（WeekCell 側で制御）
             const val = assignment[row.employeeNo]?.[w.key];
+            const prj = val ? projectMap.get(val) : undefined;
             return (
               <WeekCell
                 personId={row.employeeNo}
                 weekKey={w.key}
                 value={val ?? undefined}
+                label={prj ? prj.abbr || prj.name : (val ?? "")}
                 isUnpaid={isUnpaidAt(row.employeeNo, w.key)}
                 options={projectOptions}
+                hashId={hashId}
                 onChangeProject={handleChangeCellProject}
                 onOpenMenu={openCellMenu}
               />
@@ -2944,6 +3112,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     assignment,
     projectOptions,
     projectMap,
+    hashId,
     deptFilter,
     weekProjectFilter,
     filterOptions,
@@ -2986,51 +3155,26 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     [visiblePersonnel, departments],
   );
 
-  // 固定列（fixed left/right）利用時は scroll.y を指定する必要がある。
-  // 行数を「1 行 40px」の固定値で見積もると、所属が複数行に折り返した行で
-  // 実際の行高が 40px を超え、行数が少なくても不要な縦スクロールバーが出る。
-  // そのため本体（tbody）の実高さを測り、その高さに合わせる。
-  const [tableBodyHeight, setTableBodyHeight] = useState(0);
-  useEffect(() => {
-    const body = tableWrapRef.current?.querySelector(".ant-table-body");
-    const tbody = body?.querySelector("tbody");
-    if (!(tbody instanceof HTMLElement)) return;
-    const measure = () => {
-      // tbody はスクロール領域内でも自然な高さを持つ（表示上だけクリップされる）
-      const h = tbody.getBoundingClientRect().height;
-      if (h <= 0) return;
-      setTableBodyHeight((prev) => (Math.abs(prev - h) < 1 ? prev : h));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(tbody);
-    return () => observer.disconnect();
-  }, [tableRows]);
+  // ---- ページング ------------------------------------------------------
+  // ※scroll.y を指定しない（縦スクロール領域を作らない）ことで、rc-table の
+  //   列幅計測（MeasureCell）と表頭/表体のスクロール同期（triggerOnScroll）が
+  //   走らず、巨大 DOM に対する強制同期レイアウトを回避できる。
+  //   縦方向はページ送りで代替する。
+  const pageCount = Math.max(1, Math.ceil(tableRows.length / PAGE_SIZE));
 
-  // 実高さ＋横スクロールバー分（約 20px）で縦スクロールが出ないようにする
-  const tableScrollY = Math.min(
-    420,
-    Math.max(
-      120,
-      tableBodyHeight ? tableBodyHeight + 20 : (tableRows.length + 1) * 40,
-    ),
-  );
+  /** 行数が減ったとき（行削除・絞り込み）に現在ページが範囲外にならないようにする */
+  useEffect(() => {
+    setTablePage((prev) => (prev > pageCount ? pageCount : prev));
+  }, [pageCount]);
 
   /**
-   * 行追加後: 追加した行（表の最下部）が見えるように縦スクロールする。
-   * ※レイアウト確定後にスクロールするためフレームを 2 回待つ
+   * 行追加後: 追加した行（最終ページの末尾）が見えるように最終ページへ移動する。
    */
   useEffect(() => {
-    if (!scrollToBottomRef.current) return;
-    scrollToBottomRef.current = false;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const body = tableWrapRef.current?.querySelector(".ant-table-body");
-        if (!(body instanceof HTMLElement)) return;
-        body.scrollTop = body.scrollHeight;
-      });
-    });
-  }, [tableRows]);
+    if (!gotoLastPageRef.current) return;
+    gotoLastPageRef.current = false;
+    setTablePage(pageCount);
+  }, [tableRows, pageCount]);
 
   /** 表示期間ラベル（From/To 指定時は括り込み先の週で表示） */
   const rangeLabel = weeks.length
@@ -3265,7 +3409,15 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           columns={columns}
           dataSource={tableRows}
           size="small"
-          pagination={false}
+          // 1 ページ 15 行でページ送りする（縦スクロール領域は作らない）
+          pagination={{
+            current: tablePage,
+            pageSize: PAGE_SIZE,
+            showSizeChanger: false,
+            onChange: (page) => setTablePage(page),
+            showTotal: (total, range) =>
+              `${range[0]}-${range[1]} / ${total} 名`,
+          }}
           rowClassName={(r) => {
             if (r.employeeNo === "") return "row-draft";
             return leaveRowKeys.has(r.key) ? "row-leave-planned" : "";
@@ -3312,8 +3464,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           scroll={{
             // 左固定（番号60+備考190+役割70+社員番号90+名前90+所属160）
             // + 週列 + 右固定（操作 150）
+            // ※scroll.y は指定しない（rc-table の列幅計測・スクロール同期による
+            //   強制同期レイアウトを避けるため。縦方向はページ送りで代替する）
             x: FIXED_LEFT_WIDTH + weeks.length * WEEK_COL_WIDTH + 150,
-            y: tableScrollY,
           }}
         />
       </div>
@@ -3322,18 +3475,6 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         <Text type="secondary">
           凡例：各列は1週間（月曜〜日曜）。セルでプロジェクトを選択すると、その週の担当が登録されます（未来週は空欄
           = 計画入力）。
-        </Text>
-        <br />
-        <Text type="secondary">
-          {`※「${LEAVE_PROJECT_LABEL}」を選ぶと、その週から12月31日を含む週までを一括で「${LEAVE_PROJECT_LABEL}」に設定し、行をグレー表示します。`}
-        </Text>
-        <br />
-        <Text type="secondary">
-          ※「BUFFER（契約外・非計費）」は、セルの右クリックメニューまたは「複数選択」の一括ボタンで設定/解除できます（ピンクの斜紋＋「BUFFER」バッジで表示。プロジェクトを変更すると自動解除されます）。
-        </Text>
-        <br />
-        <Text type="secondary">
-          ※年途中で所属が変わる場合は、行の「異動」から新しい所属と適用開始週を指定してください。旧所属と新所属の2行に分かれ、期間外の週は入力できません。
         </Text>
       </div>
 

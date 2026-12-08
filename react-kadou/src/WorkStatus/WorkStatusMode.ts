@@ -1,7 +1,7 @@
-import type React from 'react';
-import type { Holiday } from '../Holiday/HolidaySettingMode';
-import type { JinanWeeklyStat } from '../Statistics/StatisticsMode';
-import type { WeekCol } from '../utils/yearWeeks';
+import type React from "react";
+import type { Holiday } from "../Holiday/HolidaySettingMode";
+import type { JinanWeeklyStat } from "../Statistics/StatisticsMode";
+import type { WeekCol } from "../utils/yearWeeks";
 
 /**
  * 要員の稼働（週別 プロジェクト割当）管理 で利用する型定義
@@ -60,10 +60,10 @@ export interface WorkStatusRow {
 export type WorkStatusRows = WorkStatusRow[];
 
 /** 部門の種別（部門 / 協力会社） */
-export type DepartmentKind = 'dept' | 'partner';
+export type DepartmentKind = "dept" | "partner";
 
 /** 拠点（部門の所在地。固定 2 択：JN=済南 / TJ=天津） */
-export type DepartmentLocation = 'JN' | 'TJ';
+export type DepartmentLocation = "JN" | "TJ";
 
 /** 部門（部門マスタ）。協力会社も同じマスタで部門と平級に管理する */
 export interface Department {
@@ -201,7 +201,7 @@ export interface WorkStatusPayload {
 
 /** 年度のマスタ系データの保存パッチ */
 export type YearMasterPatch = Partial<
-  Pick<YearStore, 'departments' | 'personnel' | 'projects' | 'holidays'>
+  Pick<YearStore, "departments" | "personnel" | "projects" | "holidays">
 >;
 
 /** 月ごとの週グループ（ヘッダー2段組み用） */
@@ -257,8 +257,19 @@ export interface WeekCellProps {
   personId: string;
   weekKey: string;
   value?: string;
+  /** セルに表示する文字列（プロジェクト略称。空 = 未割当） */
+  label: string;
   isUnpaid: boolean;
   options: { value: string; label: string }[];
-  onChangeProject: (personId: string, weekKey: string, projectId?: string) => void;
+  /**
+   * antd のスタイルスコープ（`theme.useToken()` の hashId）。
+   * 編集前のセルを antd Select と同じ見た目で描画するために使う。
+   */
+  hashId: string;
+  onChangeProject: (
+    personId: string,
+    weekKey: string,
+    projectId?: string,
+  ) => void;
   onOpenMenu: (personId: string, weekKey: string, e: React.MouseEvent) => void;
 }
