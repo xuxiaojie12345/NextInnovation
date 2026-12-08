@@ -156,6 +156,17 @@ const buildWeekKeys = (fromMonday: Dayjs, toMonday: Dayjs): string[] => {
 };
 
 /**
+ * 表示中の年度の「12月31日を含む週」の月曜日（＝年度最終週の週キー）を返す。
+ *
+ * ※「内・退職」は選択した週から年末までを一括設定するが、その年末は
+ *   **表示中の年度**で決める必要がある。週は年をまたぐため、週の月曜日の
+ *   日暦年で年末を計算すると誤る（例: 2031 年度の第 1 週は 2030-12-30(月)〜
+ *   2031-01-05(日) で、月曜の年 2030 の年末 = 2030-12-31 → 同じ週 1 週だけになる）。
+ */
+const yearEndMondayOf = (year: number): Dayjs =>
+  mondayOf(dayjs(`${year}-12-31`));
+
+/**
  * 「社員番号」セルの入力欄
  * 入力確定（フォーカスアウト / Enter）時に重複チェックを行い、
  * 処理中止（戻り値 false）の場合は表示を元の値に戻す。
@@ -1810,9 +1821,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }
       const from = weeks.findIndex((w) => w.key === weekKey);
       if (projectId && projectId === leaveProjectKey && from >= 0) {
-        // 選択した週 〜 12月31日を含む週 までを一括設定
+        // 選択した週 〜 年度の 12月31日を含む週 までを一括設定
+        // ※年末は「表示中の年度」で決める（週の月曜の日暦年だと跨ぎ週で誤る）
         const startMonday = weeks[from].monday;
-        const yearEndMonday = mondayOf(startMonday.endOf("year"));
+        const yearEndMonday = yearEndMondayOf(year);
         const keys = buildWeekKeys(startMonday, yearEndMonday);
         setAssignment((prev) => {
           const cell = { ...(prev[personId] ?? {}) };
@@ -1828,7 +1840,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }
       setAssignmentAt(personId, weekKey, projectId ?? null);
     },
-    [leaveProjectKey, setAssignmentAt, weeks, clearUnpaidAt, currentMonday],
+    [
+      leaveProjectKey,
+      setAssignmentAt,
+      weeks,
+      clearUnpaidAt,
+      currentMonday,
+      year,
+    ],
   );
 
   /** 「内・退職」が設定されている行（該当行をグレー表示する） */
@@ -2227,9 +2246,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         const weekKeys = targets.get(employeeNo) ?? new Set<string>();
         weekKeys.add(weekKey);
         if (projectId && projectId === leaveProjectKey) {
-          // 選択した週 〜 12月31日を含む週 までを一括設定
+          // 選択した週 〜 年度の 12月31日を含む週 までを一括設定
+          // ※年末は「表示中の年度」で決める（週の月曜の日暦年だと跨ぎ週で誤る）
           const startMonday = dayjs(weekKey);
-          const yearEndMonday = mondayOf(startMonday.endOf("year"));
+          const yearEndMonday = yearEndMondayOf(year);
           buildWeekKeys(startMonday, yearEndMonday).forEach((k) =>
             weekKeys.add(k),
           );
@@ -2262,6 +2282,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       employeeNoByRowKey,
       currentMonday,
       leaveProjectKey,
+      year,
     ],
   );
 
