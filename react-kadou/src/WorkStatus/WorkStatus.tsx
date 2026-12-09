@@ -514,6 +514,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   >(null);
   // コピー時の方向（貼り付け方向もこれに従う）
   const blockCopyDirRef = useRef<"horizontal" | "vertical">("horizontal");
+  /**
+   * 直近のコピー操作の種別。
+   *  - "cells": 複数セル選択を Ctrl+C してブロックコピーした
+   *  - "text" : 画面上の文字を選択してコピーした（外部からのコピーも含む）
+   * 貼り付け時、これが "cells" のときだけブロック貼り付けを行い、
+   * テキストのコピー（"text"）はセル貼り付けとして扱わない（何もしない）。
+   */
+  const clipboardKindRef = useRef<"cells" | "text">("text");
 
   // ---- 無償支援（契約外・非計費）: 要員ID -> (週キー -> true) ----
   const [unpaid, setUnpaid] = useState<UnpaidMap>(() => ({
@@ -1967,6 +1975,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     (rowKey: string, weekKey: string, shift: boolean) => {
       // 過去週は選択・編集できない
       if (isPastWeek(weekKey, currentMonday)) return;
+      // 单元格を選択する操作なので、ブラウザの文字選択は解除する（テキスト/セルは排他）
+      window.getSelection?.()?.removeAllRanges();
       const key = cellKey(rowKey, weekKey);
       if (shift) {
         dragStartRef.current = null;
@@ -1994,6 +2004,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (isPastWeek(weekKey, currentMonday)) return;
       const startKey = dragStartRef.current;
       if (!startKey) return;
+      // ドラッグでセルへ入った時点でも文字選択を解除する（排他）
+      window.getSelection?.()?.removeAllRanges();
       dragMovedRef.current = true;
       const rect = buildRange(startKey, cellKey(rowKey, weekKey));
       if (rect) setSelectedCells(rect);
@@ -2015,19 +2027,34 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   }, []);
 
   /**
-   * マウスがグリッドのスクロール領域の端から 80px 以内に入っていれば、
+   * マウスがグリッドのスクロール領域の端から一定距離以内に入っていれば、
    * その方向へ一定速度（32px/フレーム）でスクロールする速度を返す。
-   * 80px より外側では 0（スクロールしない）。端の外側に出ている場合もスクロールする。
+   *
+   * 上下: スクロール領域（body）の上端 / 下端を基準にする（従来どおり）。
+   * 左右:
+   *   ・左端 = スクロール領域の左端を基準にする（従来どおり）。
+   *   ・右端 = 右側固定列（行削除・異動ボタンの操作列）の「左端」を基準にする。
+   *     操作列は body の右端に重なって固定されているため、body の右端基準だと
+   *     操作列の上でしかスクロールし始めない。操作列の直前でスクロールさせたいので
+   *     固定列の左端 - AUTO_SCROLL_EDGE_PX を右トリガーにする（取得できない場合は body 右端へ退回）。
    */
   const calcAutoScrollVelocity = useCallback(
     (body: HTMLElement, clientX: number, clientY: number) => {
       const rect = body.getBoundingClientRect();
       let dx = 0;
       let dy = 0;
-      // 横方向（左端 / 右端）
+      // 右側固定列（操作列）の左端。取得できなければ body の右端を使う
+      const wrap = tableWrapRef.current;
+      const fixedRightEl =
+        wrap?.querySelector<HTMLElement>(".ant-table-cell-fix-right-first") ??
+        wrap?.querySelector<HTMLElement>(".ant-table-cell-fix-right");
+      const rightBoundaryX = fixedRightEl
+        ? fixedRightEl.getBoundingClientRect().left
+        : rect.right;
+      // 横方向（左端 / 右端 = 操作列の手前）
       if (clientX < rect.left + AUTO_SCROLL_EDGE_PX) {
         dx = -AUTO_SCROLL_STEP;
-      } else if (clientX > rect.right - AUTO_SCROLL_EDGE_PX) {
+      } else if (clientX > rightBoundaryX - AUTO_SCROLL_EDGE_PX) {
         dx = AUTO_SCROLL_STEP;
       }
       // 縦方向（上端 / 下端）
@@ -2038,7 +2065,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }
       return { dx, dy };
     },
-    [],
+    [tableWrapRef],
   );
 
   /**
@@ -2214,6 +2241,61 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       return changed ? next : prev;
     });
   }, [currentMonday]);
+
+  /**
+   * テキスト選択とセル選択は排他にする。
+   * 「画面上の文字を選択する」操作をしたときだけセル選択を解除する。
+   *
+   * 重要: ボタン・セレクト・メニュー・ポップアップ等の UI コントロールを押したときに
+   * 解除してしまうと、ツールバーの「コピー / 貼り付け」ボタンが使えなくなる
+   * （ボタン押下 → セル選択が消える → 貼り付け先が無いと判定される）。
+   * そのため UI コントロールは対象外とし、本文・テーブル内の通常テキストのみ解除する。
+   */
+  useEffect(() => {
+    if (!selectMode) return;
+    /** 押下位置が UI コントロール（ボタン/セレクト/メニュー等）か */
+    const isUiControl = (el: HTMLElement): boolean => {
+      // Ant Design の各種コントロール・共通の操作系要素
+      const selector = [
+        "button",
+        "input",
+        "textarea",
+        "select",
+        "[role='button']",
+        "[role='menu']",
+        "[role='listbox']",
+        "[role='option']",
+        "[role='dialog']",
+        "[role='combobox']",
+        ".ant-btn",
+        ".ant-select",
+        ".ant-select-dropdown",
+        ".ant-dropdown",
+        ".ant-menu",
+        ".ant-modal",
+        ".ant-tooltip",
+        ".ant-message",
+        ".ant-popover",
+        ".ant-picker",
+      ].join(",");
+      return !!el.closest(selector);
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      // セル（チップ）押下は選択の対象なので、セル選択は維持する
+      if (target.closest(".cell-chip")) return;
+      // 入力欄・セレクト等・UI コントロールは文字選択の対象外
+      if (target.isContentEditable) return;
+      if (isUiControl(target)) return;
+      // それ以外の領域（本文・テーブル内の通常テキスト）を押した
+      // ＝ 文字選択の意思 → セル選択を解除する
+      setSelectedCells((prev) => (prev.size === 0 ? prev : new Set()));
+      setAnchorCell(null);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    return () => document.removeEventListener("mousedown", onMouseDown);
+  }, [selectMode]);
 
   /** 選択モードの ON/OFF（OFF 時は選択を初期化） */
   const toggleSelectMode = (on: boolean) => {
@@ -2635,32 +2717,69 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /**
    * Ctrl+C / Ctrl+V によるブロックコピー・貼り付け。
    * ※既存のボタン（コピー / 貼り付け）とは別系統で、互いに影響しない。
+   *
+   * copy / paste イベントで判定する（keydown だと「文字コピー」か「セルコピー」かを
+   * 区別できないため）。挙動は次の 3 パターン：
+   *  1. 複数セル選択中にセルをコピー → ブロックコピー（clipboardKind="cells"）
+   *  2. 画面上の文字を選択してコピー → ブラウザに任せる（clipboardKind="text"）
+   *  3. テキストをコピーしてセルへ貼り付け → 何もしない（舊いセル内容を貼らない）
    */
   useEffect(() => {
     if (!selectMode) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      // Ctrl / Cmd + C / V のみ
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
-      if (key !== "c" && key !== "v") return;
-      // 入力欄・セレクト等でのコピー/貼り付けはブラウザに任せる
-      const el = e.target as HTMLElement | null;
-      const tag = el?.tagName?.toLowerCase();
-      if (
+
+    /** 入力欄・セレクト等か（ここでのコピー/貼り付けはブラウザに任せる） */
+    const isFormField = (el: Element | null): boolean => {
+      if (!el) return false;
+      const tag = el.tagName?.toLowerCase();
+      return (
         tag === "input" ||
         tag === "textarea" ||
         tag === "select" ||
-        el?.isContentEditable
-      ) {
+        (el as HTMLElement).isContentEditable === true
+      );
+    };
+
+    const onCopy = (e: ClipboardEvent) => {
+      const el = e.target as Element | null;
+      if (isFormField(el)) {
+        clipboardKindRef.current = "text";
         return;
       }
+      // 文字が選択されている場合は「テキストのコピー」としてブラウザに任せる
+      const sel = window.getSelection?.();
+      const hasTextSelection = !!sel && sel.toString().trim().length > 0;
+      if (hasTextSelection) {
+        clipboardKindRef.current = "text";
+        return;
+      }
+      // セル選択が無い場合はブロックコピーしない（ブラウザに任せる）
+      if (selectedCells.size === 0) {
+        clipboardKindRef.current = "text";
+        return;
+      }
+      // 複数セル選択 → ブロックコピー
       e.preventDefault();
-      if (key === "c") handleBlockCopy();
-      else handleBlockPaste();
+      clipboardKindRef.current = "cells";
+      handleBlockCopy();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectMode, handleBlockCopy, handleBlockPaste]);
+
+    const onPaste = (e: ClipboardEvent) => {
+      const el = e.target as Element | null;
+      if (isFormField(el)) return;
+      // セル貼り付けできるのは「直近がセルのコピー」かつ「セル選択がある」場合だけ
+      if (clipboardKindRef.current !== "cells") return;
+      if (selectedCells.size === 0) return;
+      e.preventDefault();
+      handleBlockPaste();
+    };
+
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [selectMode, selectedCells, handleBlockCopy, handleBlockPaste]);
 
   // ---- セルの右クリックメニュー（無償支援の設定/解除・コピー・クリア） ----
   /** セルの右クリックメニューを開く */
