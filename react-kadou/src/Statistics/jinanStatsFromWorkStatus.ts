@@ -21,12 +21,7 @@ import { JINAN_ALL_LABEL } from './StatisticsMode';
 import type { JinanWeeklyStat } from './StatisticsMode';
 import { buildYearWeeks } from '../utils/yearWeeks';
 import type { WeekCol } from '../utils/yearWeeks';
-
-/** 離職を表すプロジェクトの 顧客 */
-const LEAVE_CUSTOMER = '内';
-
-/** 離職を表すプロジェクトの 案件名 */
-const LEAVE_CASE_NAME = '退職';
+import { LEAVE_CASE_NAME, LEAVE_CUSTOMER } from '../constants/options';
 
 /** その週が行の有効期間内か */
 const isActive = (row: WorkStatusRow, weekKey: string): boolean =>
@@ -48,7 +43,7 @@ export const getWorkStatusJinanWeeklyStats = (
   const rows = workStatus.rows ?? [];
   const assignment = workStatus.assignment ?? {};
   const unpaid = workStatus.unpaid ?? {};
-  /** 離職ID 集合（顧客 = 内 かつ 案件名 = 退職 のプロジェクト） */
+  /** 離職ID 集合（顧客 = 内部 かつ 案件名 = 退職 のプロジェクト） */
   const leaveProjectIds = new Set(
     projects
       .filter(

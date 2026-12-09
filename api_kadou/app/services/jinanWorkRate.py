@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 # 集計対象拠点（部門マスタの location）
 _TARGET_LOCATION = "JN"
 
-# 離職（内・退職）を表すプロジェクトの 顧客 / 案件名
-LEAVE_CUSTOMER = "内"
+# 離職（内部・退職）を表すプロジェクトの 顧客 / 案件名
+LEAVE_CUSTOMER = "内部"
 LEAVE_CASE_NAME = "退職"
 
 # 年度の書式（4桁の数字）
