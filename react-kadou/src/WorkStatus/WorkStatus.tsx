@@ -8,6 +8,7 @@ import React, {
 import dayjs, { Dayjs } from "dayjs";
 import {
   Button,
+  Checkbox,
   DatePicker,
   Input,
   Menu,
@@ -102,6 +103,16 @@ const AUTO_SCROLL_EDGE_PX = 40;
  * 端から 80px 以内では距離によらず常にこの速度でスクロールする（約 60fps で 1920px/秒）。
  */
 const AUTO_SCROLL_STEP = 32;
+
+/**
+ * 列ヘッダーフィルタ（Excel 式）の特殊値。
+ *  - BLANK_FILTER : 「空白」を選んだことを表す（そのセルが空の行だけ表示）
+ *  - NONE_FILTER  : 「全選を外した（1 つも選ばない）」ことを表す（0 行を表示）
+ * どちらも通常の値（部門ID / プロジェクトID）とは重ならず、
+ * filteredValue が空配列（= 絞り込みなし）と区別するために使う。
+ */
+const BLANK_FILTER = "__BLANK__";
+const NONE_FILTER = "__NONE__";
 
 /**
  * 1 ページに表示する行数。
@@ -372,6 +383,155 @@ const WeekCell = React.memo(
     );
   },
 );
+
+/**
+ * Excel 式の列ヘッダーフィルタ（カスタム filterDropdown の中身）。
+ *
+ * ・上部に検索ボックス（値を絞り込む）
+ * ・「(全選)」で全選択 / 全解除
+ * ・通常の値はツリー風にぶら下げて表示
+ * ・最下部に「空白」（その列が空の行を表示）
+ * ・下部に「確定 / 取消」ボタン（全解除時は確定を無効化）
+ *
+ * 選択状態は内部的に「選ばれた値の配列」で持ち、確定時に親へ返す。
+ *  - 空配列で確定 = 何も選ばない（= 0 行表示。親側で NONE_FILTER を渡す）
+ *  - 全て選んで確定 = 絞り込みなし（親側で空 filteredValue を渡す）
+ */
+type ExcelFilterDropdownProps = {
+  /** 選択肢（値 → 表示名） */
+  options: { text: string; value: string }[];
+  /** 現在の選択値（未指定 = 全選択扱い） */
+  selected: string[] | null;
+  /** 確定時に呼ぶ（選ばれた値の配列） */
+  onConfirm: (values: string[]) => void;
+  /** 取消（何も変更しない） */
+  onCancel: () => void;
+  /** 検索ボックスのプレースホルダ */
+  searchPlaceholder?: string;
+};
+
+const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
+  options,
+  selected,
+  onConfirm,
+  onCancel,
+  searchPlaceholder = "検索",
+}) => {
+  // 未指定（null）は全選択として扱う
+  const initial = useMemo(
+    () =>
+      selected === null
+        ? options.map((o) => o.value)
+        : selected.filter((v) => v !== NONE_FILTER),
+    [selected, options],
+  );
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(initial));
+  const [keyword, setKeyword] = useState("");
+
+  // 検索キーワードで候補を絞る（大文字小文字を無視）
+  const filteredOptions = useMemo(() => {
+    const k = keyword.trim().toLowerCase();
+    if (!k) return options;
+    return options.filter((o) => o.text.toLowerCase().includes(k));
+  }, [options, keyword]);
+
+  // 表示中の候補に対する全選択状態
+  const visibleValues = filteredOptions.map((o) => o.value);
+  const allChecked =
+    visibleValues.length > 0 && visibleValues.every((v) => checked.has(v));
+  const someChecked = visibleValues.some((v) => checked.has(v));
+
+  /** 「(全選)」の切替: 表示中の候補を全選択 / 全解除 */
+  const toggleAll = (next: boolean) => {
+    setChecked((prev) => {
+      const set = new Set(prev);
+      visibleValues.forEach((v) => {
+        if (next) set.add(v);
+        else set.delete(v);
+      });
+      return set;
+    });
+  };
+
+  /** 個別値の切替 */
+  const toggleOne = (value: string, next: boolean) => {
+    setChecked((prev) => {
+      const set = new Set(prev);
+      if (next) set.add(value);
+      else set.delete(value);
+      return set;
+    });
+  };
+
+  const isBlankChecked = checked.has(BLANK_FILTER);
+  // 確定可能: 値が 1 つ以上、または空白が選択されている
+  const canConfirm = checked.size > 0;
+
+  return (
+    <div className="ws-excel-filter">
+      <div className="ws-excel-filter-search">
+        <Input
+          allowClear
+          size="small"
+          placeholder={searchPlaceholder}
+          prefix={<span className="ws-excel-filter-search-icon">🔍</span>}
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+      </div>
+      <div className="ws-excel-filter-list">
+        <div className="ws-excel-filter-row">
+          <Checkbox
+            checked={allChecked}
+            indeterminate={!allChecked && someChecked}
+            onChange={(e) => toggleAll(e.target.checked)}
+          >
+            (全選)
+          </Checkbox>
+        </div>
+        {filteredOptions.map((o) => (
+          <div key={o.value} className="ws-excel-filter-row ws-excel-filter-child">
+            <Checkbox
+              checked={checked.has(o.value)}
+              onChange={(e) => toggleOne(o.value, e.target.checked)}
+            >
+              {o.text}
+            </Checkbox>
+          </div>
+        ))}
+        {/* 空白は最下部 */}
+        <div className="ws-excel-filter-row">
+          <Checkbox
+            checked={isBlankChecked}
+            onChange={(e) =>
+              setChecked((prev) => {
+                const set = new Set(prev);
+                if (e.target.checked) set.add(BLANK_FILTER);
+                else set.delete(BLANK_FILTER);
+                return set;
+              })
+            }
+          >
+            空白
+          </Checkbox>
+        </div>
+      </div>
+      <div className="ws-excel-filter-actions">
+        <Button
+          type="primary"
+          size="small"
+          disabled={!canConfirm}
+          onClick={() => onConfirm(Array.from(checked))}
+        >
+          確定
+        </Button>
+        <Button size="small" onClick={onCancel}>
+          取消
+        </Button>
+      </div>
+    </div>
+  );
+};
 
 /**
  * 要員 × 週 のプロジェクト割当グリッド（週単位・当年 1月〜12月 の 1年度分）
@@ -1690,12 +1850,23 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         });
       });
 
-    const rows =
-      deptFilter.length === 0
-        ? draftPersonnel
-        : draftPersonnel.filter(
-            (p) => isAlwaysVisible(p) || deptFilter.includes(p.departmentId),
-          );
+    /** 部署条件（BLANK=空の部署 / NONE=1 つも選ばない） */
+    const hasDeptFilter = deptFilter.length > 0;
+    const deptNone = deptFilter.includes(NONE_FILTER);
+    const deptBlank = deptFilter.includes(BLANK_FILTER);
+    const deptValues = deptFilter.filter(
+      (v) => v !== BLANK_FILTER && v !== NONE_FILTER,
+    );
+    const matchDept = (p: PersonRow): boolean => {
+      if (!hasDeptFilter) return true;
+      if (deptNone) return false; // 全解除 = 0 行
+      if (!p.departmentId && deptBlank) return true; // 空の部署
+      return !!p.departmentId && deptValues.includes(p.departmentId);
+    };
+
+    const rows = hasDeptFilter
+      ? draftPersonnel.filter((p) => isAlwaysVisible(p) || matchDept(p))
+      : draftPersonnel;
 
     // プロジェクトが選択されている週列（表示中の週のみを対象にする）
     const activeWeeks = weeks.filter(
@@ -1709,11 +1880,19 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         const cell = assignment[p.employeeNo] ?? {};
         // すべての週列の条件を満たす行だけを表示する（AND）
         return activeWeeks.every((w) => {
+          const wanted = weekProjectFilter[w.key] ?? [];
+          // 全解除（NONE）= この条件を満たす行は無い
+          if (wanted.includes(NONE_FILTER)) return false;
+          const wantBlank = wanted.includes(BLANK_FILTER);
+          const wantValues = wanted.filter(
+            (v) => v !== BLANK_FILTER && v !== NONE_FILTER,
+          );
+          const pid = cell[w.key];
+          // 空白（未割当）を選んでいて、その列が空なら一致
+          if (!pid && wantBlank) return true;
           // その週が行の有効期間外なら、その行は条件を満たさない
           if (!isWeekActive(p, w.key)) return false;
-          const wanted = weekProjectFilter[w.key] ?? [];
-          const pid = cell[w.key];
-          return !!pid && wanted.includes(pid);
+          return !!pid && wantValues.includes(pid);
         });
       }),
     );
@@ -1965,36 +2144,89 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const dragStartRef = useRef<string | null>(null);
   // 押下中に別セルへ移動したか（移動しなければ「クリック=1セルON/OFF」）
   const dragMovedRef = useRef(false);
+  /**
+   * ドラッグ開始時点の選択（Ctrl+ドラッグ時の「追加矩形」の合算元）。
+   * 空なら通常ドラッグ（矩形に置き換え）。Ctrl 押下でドラッグした場合のみ中身が入る。
+   */
+  const selectionSnapshotRef = useRef<Set<string>>(new Set());
+  /**
+   * ドラッグ矩形の固定起点。
+   * - 通常 / Ctrl ドラッグ: 押下したセル
+   * - Shift ドラッグ: 直前のアンカー（最後にクリックしたセル）
+   * dragEnter は「この起点 → 現在セル」の矩形を作る。
+   */
+  const dragAnchorRef = useRef<string | null>(null);
+  /**
+   * Shift 選択のベース（Shift を押す直前の選択）。
+   * Excel と同じく、Shift+クリック / Shift+ドラッグは
+   *   「このベース ∪ 矩形(アンカー → 現在セル)」を毎回作り直す（累積しない）。
+   * null の間は「Shift 操作の 1 回目（ベース未確定）」を表す。
+   */
+  const shiftBaseRef = useRef<Set<string> | null>(null);
 
   /**
    * 複数セル選択モード中のマウスダウン。
-   * - 通常: ドラッグの起点を記録（動かさず離すとクリック = 1セル ON/OFF）
-   * - Shift: 直前のアンカーからの矩形選択
+   * - 通常: クリック = このセルだけに置き換え（1 セル選択）。ドラッグすると矩形選択
+   * - Ctrl/Cmd: 既存の選択に追加（単一セル toggle）。ドラッグすると追加で矩形選択
+   * - Shift: 直前のアンカーからの矩形を既存の選択に追加（Ctrl で選んだセルは保持）
    */
   const handleCellMouseDown = useCallback(
-    (rowKey: string, weekKey: string, shift: boolean) => {
+    (rowKey: string, weekKey: string, shift: boolean, ctrl: boolean) => {
       // 過去週は選択・編集できない
       if (isPastWeek(weekKey, currentMonday)) return;
       // 单元格を選択する操作なので、ブラウザの文字選択は解除する（テキスト/セルは排他）
       window.getSelection?.()?.removeAllRanges();
       const key = cellKey(rowKey, weekKey);
       if (shift) {
-        dragStartRef.current = null;
-        dragMovedRef.current = false;
-        if (anchorCell) {
-          const rect = buildRange(anchorCell, key);
-          if (rect) setSelectedCells(rect);
-        } else {
-          setSelectedCells(new Set([key]));
+        // Shift: アンカーからの矩形を「Base ∪ 矩形」で毎回作り直す（Excel と同じ）
+        //  - 1 回目の Shift 操作で Base を確定する（押下前の選択。Ctrl で選んだセル等）
+        //  - 2 回目以降は Base を変えず、矩形だけを付け替える（累積しない）
+        const anchor = anchorCell ?? key;
+        if (!shiftBaseRef.current) {
+          // 1 回目: Base = 押下前の選択。アンカーが無ければこのセルをアンカーにする
+          shiftBaseRef.current = new Set(selectedCells);
+          setAnchorCell(anchor);
         }
+        const base = shiftBaseRef.current;
+        dragAnchorRef.current = anchor;
+        dragStartRef.current = anchor;
+        dragMovedRef.current = false;
+        // ドラッグ時は「Base ∪ 矩形(アンカー→現在)」を作り直す必要があるため、
+        // スナップショットは Base をそのまま使う（合算元）
+        selectionSnapshotRef.current = base;
+        // Base ∪ アンカー→押下セルの矩形
+        const rect = buildRange(anchor, key) ?? new Set([key]);
+        setSelectedCells(new Set([...base, ...rect]));
         return;
       }
-      // 通常クリック / ドラッグ開始
+      if (ctrl) {
+        // Ctrl/Cmd: 既存選択を維持しつつ、単一セルを toggle（追加/解除）
+        // ドラッグした場合は「スナップショット + 矩形」を合算する
+        shiftBaseRef.current = null; // Shift 連鎖を切る
+        dragStartRef.current = key;
+        dragAnchorRef.current = key;
+        dragMovedRef.current = false;
+        // ドラッグ時の合算元（この時点の選択）
+        selectionSnapshotRef.current = new Set(selectedCells);
+        setAnchorCell(key);
+        setSelectedCells((prev) => {
+          const next = new Set(prev);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
+        });
+        return;
+      }
+      // 通常クリック / ドラッグ開始: このセルだけに置き換える（追加はしない）
+      shiftBaseRef.current = null; // Shift 連鎖を切る
       dragStartRef.current = key;
+      dragAnchorRef.current = key;
       dragMovedRef.current = false;
+      selectionSnapshotRef.current = new Set();
       setAnchorCell(key);
+      setSelectedCells(new Set([key]));
     },
-    [anchorCell, buildRange, currentMonday],
+    [anchorCell, buildRange, currentMonday, selectedCells],
   );
 
   /** ドラッグ中に別セルへ入ったら 起点→現在セル の矩形へ選択を更新 */
@@ -2002,13 +2234,22 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     (rowKey: string, weekKey: string) => {
       // 過去週は選択・編集できない
       if (isPastWeek(weekKey, currentMonday)) return;
-      const startKey = dragStartRef.current;
-      if (!startKey) return;
+      // 矩形の固定起点（Shift はアンカー、通常/Ctrl は押下セル）
+      const anchorKey = dragAnchorRef.current ?? dragStartRef.current;
+      if (!anchorKey) return;
       // ドラッグでセルへ入った時点でも文字選択を解除する（排他）
       window.getSelection?.()?.removeAllRanges();
       dragMovedRef.current = true;
-      const rect = buildRange(startKey, cellKey(rowKey, weekKey));
-      if (rect) setSelectedCells(rect);
+      const rect = buildRange(anchorKey, cellKey(rowKey, weekKey));
+      if (!rect) return;
+      // スナップショット（押下前の選択）があれば矩形を合算する（追加）
+      // なければ矩形に置き換える
+      const snap = selectionSnapshotRef.current;
+      if (snap.size > 0) {
+        setSelectedCells(new Set([...snap, ...rect]));
+      } else {
+        setSelectedCells(rect);
+      }
     },
     [buildRange, currentMonday],
   );
@@ -2075,7 +2316,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
    */
   const extendSelectionAtPoint = useCallback(
     (clientX: number, clientY: number) => {
-      const startKey = dragStartRef.current;
+      // 矩形の固定起点（Shift はアンカー、通常/Ctrl は押下セル）
+      const startKey = dragAnchorRef.current ?? dragStartRef.current;
       if (!startKey) return;
       // マウス直下にセル（チップ）があればそれを優先する
       let rowKey: string | null = null;
@@ -2131,7 +2373,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       if (isPastWeek(weekKey, currentMonday)) return;
       dragMovedRef.current = true;
       const next = buildRange(startKey, cellKey(rowKey, weekKey));
-      if (next) setSelectedCells(next);
+      if (!next) return;
+      // Ctrl+ドラッグ時はスナップショット（押下前の選択）に矩形を合算する
+      const snap = selectionSnapshotRef.current;
+      if (snap.size > 0) {
+        setSelectedCells(new Set([...snap, ...next]));
+      } else {
+        setSelectedCells(next);
+      }
     },
     [buildRange, currentMonday, getScrollEl],
   );
@@ -2205,27 +2454,40 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /** アンマウント時に自動スクロールを止める */
   useEffect(() => stopAutoScroll, [stopAutoScroll]);
 
-  /** マウスアップ: ドラッグせずに離した場合はクリック（1セル ON/OFF） */
+  /**
+   * マウスアップ: ドラッグ状態をリセットする。
+   *
+   * クリック（移動なし）の選択処理は mousedown 側で完了している：
+   *  - 通常クリック: その 1 セルに置き換え済み
+   *  - Ctrl クリック: 単一セルを toggle 済み
+   * そのためここでは toggle をせず、ドラッグ用の状態だけを片付ける。
+   */
   useEffect(() => {
     if (!selectMode) return;
     const onMouseUp = () => {
-      const startKey = dragStartRef.current;
-      const moved = dragMovedRef.current;
       dragStartRef.current = null;
+      dragAnchorRef.current = null;
       dragMovedRef.current = false;
+      selectionSnapshotRef.current = new Set();
       stopAutoScroll();
-      if (startKey && !moved) {
-        setSelectedCells((prev) => {
-          const next = new Set(prev);
-          if (next.has(startKey)) next.delete(startKey);
-          else next.add(startKey);
-          return next;
-        });
-      }
     };
     window.addEventListener("mouseup", onMouseUp);
     return () => window.removeEventListener("mouseup", onMouseUp);
   }, [selectMode, stopAutoScroll]);
+
+  /**
+   * Shift キーを離したら Shift 選択のベースを破棄する。
+   * これにより「Shift 連鎖」が途切れ、次に Shift を押したときは
+   * その時点の選択を新しいベースとして扱う（Excel と同じ）。
+   */
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Shift") shiftBaseRef.current = null;
+    };
+    window.addEventListener("keyup", onKeyUp);
+    return () => window.removeEventListener("keyup", onKeyUp);
+  }, [selectMode]);
 
   /** 週が変わって過去になったセルは選択から外す */
   useEffect(() => {
@@ -2283,9 +2545,18 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     const onMouseDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
-      // セル（チップ）押下は選択の対象なので、セル選択は維持する
-      if (target.closest(".cell-chip")) return;
+      // 週セル（チップおよびその周囲の余白）押下は選択の対象なので、セル選択は維持する。
+      // ※.cell-chip だけだと「セルとセルの間の空白」を押したときに解除されてしまうため、
+      //   外側の .ws-week-cell 全体で判定する。
+      if (target.closest(".ws-week-cell")) return;
+      // 週セルの td 内の余白（padding）を押した場合も維持する
+      // （td の中に .ws-week-cell がある＝週列のデータセル）
+      const td = target.closest("td");
+      if (td && td.querySelector(".ws-week-cell")) return;
       // 入力欄・セレクト等・UI コントロールは文字選択の対象外
+      // ※ボタン/セレクト等はここで除外されるため、複数選択バー内の操作要素を
+      //   押してもセル選択は維持される。一方、バー内の説明テキストはここに該当しないため
+      //   「文字選択」として扱われ、セル選択は解除される（意図どおり）。
       if (target.isContentEditable) return;
       if (isUiControl(target)) return;
       // それ以外の領域（本文・テーブル内の通常テキスト）を押した
@@ -2926,6 +3197,55 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     return counts;
   }, [draftRows]);
 
+  /**
+   * 所属列フィルタの確定（Excel 式）。
+   *  - 選択値が全件 = 絞り込みなし（空配列）
+   *  - 1 つも選ばない = NONE_FILTER（0 行）
+   *  - それ以外 = 選択値（BLANK_FILTER を含みうる）
+   */
+  const confirmDeptFilter = useCallback(
+    (values: string[]) => {
+      const allValues = filterOptions.dept.map((o) => o.value);
+      const realValues = values.filter((v) => v !== BLANK_FILTER);
+      const isAll =
+        realValues.length === allValues.length &&
+        !values.includes(BLANK_FILTER);
+      if (values.length === 0) {
+        setDeptFilter([NONE_FILTER]);
+      } else if (isAll) {
+        setDeptFilter([]);
+      } else {
+        setDeptFilter(values);
+      }
+    },
+    [filterOptions.dept],
+  );
+
+  /** 週列フィルタの確定（Excel 式） */
+  const confirmWeekFilter = useCallback(
+    (weekKey: string, values: string[]) => {
+      setWeekProjectFilter((prev) => {
+        const next = { ...prev };
+        if (values.length === 0) {
+          next[weekKey] = [NONE_FILTER];
+        } else {
+          const allValues = (filterOptions.week[weekKey] ?? []).map(
+            (o) => o.value,
+          );
+          const realValues = values.filter((v) => v !== BLANK_FILTER);
+          const isAll =
+            realValues.length === allValues.length &&
+            allValues.length > 0 &&
+            !values.includes(BLANK_FILTER);
+          if (isAll) delete next[weekKey];
+          else next[weekKey] = values;
+        }
+        return next;
+      });
+    },
+    [filterOptions.week],
+  );
+
   /** テーブル列定義（要員 + 月グループ配下の週列 + 集計列） */
   const columns: TableColumnsType<Row> = useMemo(() => {
     const cols: TableColumnsType<Row> = [
@@ -3028,6 +3348,18 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         filters: filterOptions.dept,
         filterMultiple: true,
         filteredValue: deptFilter.length > 0 ? deptFilter : null,
+        // Excel 式の列ヘッドフィルタ（全選 / 空白 / 確定・取消）
+        filterDropdown: ({ close }) => (
+          <ExcelFilterDropdown
+            options={filterOptions.dept}
+            selected={deptFilter.length > 0 ? deptFilter : null}
+            onConfirm={(values) => {
+              confirmDeptFilter(values);
+              close();
+            }}
+            onCancel={() => close()}
+          />
+        ),
         // 行の絞り込みは visiblePersonnel 側で行うため、ここでは全行を表示する
         onFilter: () => true,
         // 所属列は部門名のみ表示する（部門IDは表示しない）
@@ -3062,6 +3394,22 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             (weekProjectFilter[w.key]?.length ?? 0) > 0
               ? weekProjectFilter[w.key]
               : null,
+          // Excel 式の列ヘッドフィルタ（全選 / 空白 / 確定・取消）
+          filterDropdown: ({ close }) => (
+            <ExcelFilterDropdown
+              options={filterOptions.week[w.key] ?? []}
+              selected={
+                (weekProjectFilter[w.key]?.length ?? 0) > 0
+                  ? weekProjectFilter[w.key]
+                  : null
+              }
+              onConfirm={(values) => {
+                confirmWeekFilter(w.key, values);
+                close();
+              }}
+              onCancel={() => close()}
+            />
+          ),
           // 行の絞り込みは visiblePersonnel 側で行うため、ここでは全行を表示する
           onFilter: () => true,
           onCell: () => ({}),
@@ -3108,7 +3456,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                 </div>
               );
             }
-            // 複数セル選択モード: クリックで選択 / Shift+クリックで矩形選択
+            // 複数セル選択モード: クリックで 1 セル置き換え / Ctrl+クリックで追加 / Shift+クリックで矩形選択
             if (selectMode) {
               const pid = assignment[row.employeeNo]?.[w.key];
               const prj = pid ? projectMap.get(pid) : undefined;
@@ -3124,7 +3472,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                     unpaidCell
                       ? "BUFFER（契約外・非計費）"
                       : prj
-                        ? `${prj.abbr || prj.name}（ドラッグ / Shift+クリックで矩形選択）`
+                        ? `${prj.abbr || prj.name}（ドラッグで矩形選択 / Ctrl+クリックで追加選択）`
                         : "未割当（右クリックでメニュー）"
                   }
                 >
@@ -3136,7 +3484,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                     data-week-key={w.key}
                     onMouseDown={(e) => {
                       if (!e.shiftKey) e.preventDefault();
-                      handleCellMouseDown(row.key, w.key, e.shiftKey);
+                      handleCellMouseDown(
+                        row.key,
+                        w.key,
+                        e.shiftKey,
+                        e.ctrlKey || e.metaKey,
+                      );
                     }}
                     onMouseEnter={() => handleCellDragEnter(row.key, w.key)}
                     onMouseLeave={() => {
@@ -3308,6 +3661,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     rowCountByEmployee,
     employeesWithPastActuals,
     pastYear,
+    confirmDeptFilter,
+    confirmWeekFilter,
   ]);
 
   /** テーブルデータ（表示中の要員） */
