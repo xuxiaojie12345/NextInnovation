@@ -126,8 +126,12 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
 
   /** 日付順に並べる */
   const sortedHolidays = useMemo(
-    () => [...holidays].sort((a, b) => (a.date < b.date ? -1 : 1)),
-    [holidays],
+    () =>
+      holidays
+        // 全年度分を保持しているため、表示は対象年度のみに絞る
+        .filter((h) => dayjs(h.date).year() === year)
+        .sort((a, b) => (a.date < b.date ? -1 : 1)),
+    [holidays, year],
   );
 
   /** 入力値を初期化（編集モードも解除） */
@@ -278,6 +282,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   /** 一括読み込み：新規追加・更新の予定件数 */
   const importCounts = useMemo(() => {
     const total = importRows?.length ?? 0;
+    // holidays は全年度分を保持しているため、バックエンドと同じ基準で判定できる
     const registered = new Set(holidays.map((h) => h.date));
     const updated = (importRows ?? []).filter((r) =>
       registered.has(r.date),
@@ -287,7 +292,9 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
 
   /** 一括読み込み：プレビュー内容をバックエンドへ送信する */
   const handleImportConfirm = async () => {
-    if (!importRows || importProblems.length > 0) return;
+    // 新規予定が 0 件の場合は取り込まない（既存日付のみ）
+    if (!importRows || importProblems.length > 0 || importCounts.willAdd === 0)
+      return;
     setSubmittingImport(true);
     try {
       const result = await HolidayImportApi(
@@ -301,22 +308,13 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
         title: "一括読み込みが完了しました",
         okText: "閉じる",
         content: (
-          <Space size="large" wrap>
-            <Text>
-              新規{" "}
-              <Text strong style={{ color: "#389e0d" }}>
-                {result.added}
-              </Text>{" "}
-              件
-            </Text>
-            <Text>
-              更新{" "}
-              <Text strong style={{ color: "#d48806" }}>
-                {result.updated}
-              </Text>{" "}
-              件
-            </Text>
-          </Space>
+          <Text>
+            新規{" "}
+            <Text strong style={{ color: "#389e0d" }}>
+              {result.added}
+            </Text>{" "}
+            件
+          </Text>
         ),
       });
       handleImportCancel();
@@ -513,13 +511,26 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
       <Modal
         open={importRows !== null}
         title="休日情報の一括読み込み"
-        okText="取り込む"
-        cancelText="中止"
         confirmLoading={submittingImport}
-        okButtonProps={{ disabled: importProblems.length > 0 }}
-        onOk={() => void handleImportConfirm()}
         onCancel={handleImportCancel}
         width={560}
+        footer={[
+          <Button key="cancel" onClick={handleImportCancel}>
+            中止
+          </Button>,
+          // 新規予定が 0 件のときは「取り込む」を表示しない（スペースも取らない）
+          importCounts.willAdd > 0 ? (
+            <Button
+              key="ok"
+              type="primary"
+              loading={submittingImport}
+              disabled={importProblems.length > 0}
+              onClick={() => void handleImportConfirm()}
+            >
+              取り込む
+            </Button>
+          ) : null,
+        ]}
       >
         {importRows && (
           <Space direction="vertical" style={{ width: "100%" }} size="middle">
@@ -537,16 +548,15 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 </Text>{" "}
                 件
               </Text>
-              <Text>
-                更新予定{" "}
-                <Text strong style={{ color: "#d48806" }}>
-                  {importCounts.updated}
-                </Text>{" "}
-                件
-              </Text>
             </Space>
 
-            {importProblems.length > 0 ? (
+            {importCounts.willAdd === 0 ? (
+              <Alert
+                type="warning"
+                showIcon
+                message={`既に登録されている日付（${importCounts.updated} 件）は、読み込んだ日付と全く一致しているので、更新する必要がありません。中止してください。`}
+              />
+            ) : importProblems.length > 0 ? (
               <Alert
                 type="error"
                 showIcon
@@ -578,11 +588,9 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 type="info"
                 showIcon
                 message="取り込み可能です"
-                description={
-                  importCounts.updated > 0
-                    ? `既に登録されている日付（${importCounts.updated} 件）は更新し、残りの ${importCounts.willAdd} 件は新規追加します。中止した場合は 1 件も反映されません。`
-                    : `「取り込む」を押すと ${importCounts.willAdd} 件を DB に反映します。中止した場合は 1 件も反映されません。`
-                }
+                description={`「取り込む」を押すと、${importCounts.willAdd} 件を DB に反映します。
+                               既に登録されている日付（${importCounts.updated} 件）は、
+                               読み込んだ日付と一致しているため、更新する必要がありません。中止した場合、1 件も反映されません。`}
               />
             )}
           </Space>

@@ -1,14 +1,13 @@
 -- 休日管理画面で使う SQL（jn_holiday_master）
 
 -- :name: findby_holidays
--- 休日一覧取得（年度指定）
+-- 休日一覧取得（全年度。画面側で対象年度のみ表示する）
 SELECT holiday_id,
        year_id,
        holiday_kind,
        holiday_date,
        holiday_name
 FROM jn_holiday_master
-WHERE year_id = :year_id
 ORDER BY holiday_date
 
 -- :name: add_holiday

@@ -88,7 +88,12 @@ const detectColumns = (
     );
   });
 
-  if (Object.keys(found).length < HEADER_MATCH_MIN) return null;
+  // 休日は日付のみの 1 項目のため、項目数より多い一致数を要求しない
+  // （2 件以上を要求すると「日付」だけの見出し行を認識できず、データ行として警告になる）
+  if (
+    Object.keys(found).length < Math.min(HEADER_MATCH_MIN, FIELD_ORDER.length)
+  )
+    return null;
   const result = {} as Record<keyof HolidayImportRow, number>;
   FIELD_ORDER.forEach((field, index) => {
     result[field] = found[field] ?? index;

@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 # 休日情報取得
 def findby_holidays(db: Session, year_id: str) -> list[HolidaysResponse]:
     sql = load_sql("holidays.sql", "findby_holidays")
-    result = db.execute(text(sql), {"year_id": year_id}).fetchall()
+    # 全年度を取得する（画面側で対象年度のみ表示する）
+    result = db.execute(text(sql)).fetchall()
     return [
         HolidaysResponse(
             id=row.holiday_id,
