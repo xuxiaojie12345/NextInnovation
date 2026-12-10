@@ -591,6 +591,7 @@ def _rebuild_missing_weeks(
     now: datetime,
     op_user: str,
 ) -> None:
+    insert_rows: list[dict] = []
     for week in year_weeks:
         week_start = _week_to_db(week)
         if week_start in existing_weeks:
@@ -605,30 +606,34 @@ def _rebuild_missing_weeks(
         else:
             sys_project_id = _UNASSIGN
             is_unpaid = "0"
-        try:
-            conn = db.connection()
-            res = conn.execute(
-                text(insert_sql),
-                {
-                    "year_id": year,
-                    "version": _VERSION,
-                    "employee_no": emp,
-                    "department_id": active_row.departmentId,
-                    "week_start_date": week_start,
-                    "week_end_date": _week_end_db(week),
-                    "sys_project_id": sys_project_id,
-                    "is_unpaid": is_unpaid,
-                    "register_datetime": now,
-                    "register_user": op_user,
-                    "update_datetime": now,
-                    "update_user": op_user,
-                },
-            )
-        except IntegrityError:
-            raise BusinessException(status_code=409, message_id="E_KADOU_121")
-        if res.rowcount is None or res.rowcount <= 0:
-            raise BusinessException(status_code=409, message_id="E_KADOU_121")
+        insert_rows.append(
+            {
+                "year_id": year,
+                "version": _VERSION,
+                "employee_no": emp,
+                "department_id": active_row.departmentId,
+                "week_start_date": week_start,
+                "week_end_date": _week_end_db(week),
+                "sys_project_id": sys_project_id,
+                "is_unpaid": is_unpaid,
+                "register_datetime": now,
+                "register_user": op_user,
+                "update_datetime": now,
+                "update_user": op_user,
+            }
+        )
         existing_weeks.add(week_start)
+
+    if not insert_rows:
+        return
+    # 1 週 1 本ずつではなく、まとめて多行 VALUES で 1 回だけ INSERT する
+    try:
+        conn = db.connection()
+        res = conn.execute(text(insert_sql), insert_rows)
+    except IntegrityError:
+        raise BusinessException(status_code=409, message_id="E_KADOU_121")
+    if res.rowcount is None or res.rowcount <= 0:
+        raise BusinessException(status_code=409, message_id="E_KADOU_121")
 
 
 # 画面で変更されたセルだけを更新する（1セル＝1レコード）。
