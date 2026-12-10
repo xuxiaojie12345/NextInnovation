@@ -101,7 +101,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     let alive = true;
     setLoadingDepartments(true);
     setDepartmentsError(false);
-
+    reloadPersonnelCount();
     (async () => {
       try {
         const list = await fetchDepartments(year);
@@ -153,7 +153,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const [importCheck, setImportCheck] =
     useState<PersonnelImportApiResult | null>(null);
   // 登録要員数（jn_personnel_master の件数。バックエンドから取得）
-  const [personnelCount, setPersonnelCount] = useState<number | null>(null);
+  const [countMessage, setCountMessage] = useState<string | null>(null);
   // 検索（バックエンド呼び出し）中フラグ
   const [searching, setSearching] = useState(false);
   // 一括取り込みをバックエンドへ送信中フラグ
@@ -201,15 +201,32 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   /** 登録要員数をバックエンドから取得する */
   const reloadPersonnelCount = useCallback(async () => {
     try {
-      const count = await fetchPersonnelCount(year);
-      setPersonnelCount(count);
+      const res = await fetchPersonnelCount(year);
+      let message = ``;
+      if (
+        res.totalDeptAll !== 0 &&
+        (res.totalDeptTJ !== 0 || res.totalPartner !== 0)
+      ) {
+        message = `現在の登録要員数：${res.totalDeptAll} 名 （内`;
+      } else {
+        message = `現在の登録要員数：${res.totalDeptAll} 名`;
+      }
+
+      if (res.totalDeptTJ !== 0 && res.totalPartner === 0) {
+        message = `${message} 天津要員：${res.totalDeptTJ} 名）`;
+      } else if (res.totalDeptTJ === 0 && res.totalPartner !== 0) {
+        message = `${message} 協力社員：${res.totalPartner}名）`;
+      } else if (res.totalDeptTJ !== 0 && res.totalPartner !== 0) {
+        message = `${message} 天津要員：${res.totalDeptTJ} 名 協力社員：${res.totalPartner}名）`;
+      }
+      setCountMessage(message);
     } catch (e) {
       // 取得できなかった場合は 0 件ではなく「-」を表示する（画面は操作可能なまま）
       // システムエラーはグローバル画面へ、業務エラーは画面内で通知する
       if (!notifySystemError(e)) {
         message.error(apiErrorMessage(e, t("E_KADOU_088")));
       }
-      setPersonnelCount(null);
+      setCountMessage(`現在の登録要員数：0 名`);
     }
   }, [year]);
 
@@ -1053,12 +1070,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       <Card
         title="要員情報"
         className="screen-card"
-        extra={
-          <Text type="secondary">
-            現在の登録要員数：{personnelCount === null ? "-" : personnelCount}{" "}
-            名
-          </Text>
-        }
+        extra={<Text type="secondary">{countMessage}</Text>}
       >
         <Space
           direction="vertical"

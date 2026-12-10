@@ -12,10 +12,11 @@
  * NOTE: 開発時は src/setupProxy.js により /api が http://127.0.0.1:8000 へ転送される。
  */
 
-import { ApiError } from '../utils/ApiError';
-import { apiUrl } from '../utils/http';
-import { apiErrorMessage } from '../utils/errorMessage';
-import { normalizeHttpError } from '../utils/normalizeError';
+import { ApiError } from "../utils/ApiError";
+import { apiUrl } from "../utils/http";
+import { apiErrorMessage } from "../utils/errorMessage";
+import { normalizeHttpError } from "../utils/normalizeError";
+import { fetchPersonnelCountResponse } from "./PersonnelMode";
 
 /** 要員情報（1件） */
 export interface PersonnelInfoResponse {
@@ -73,34 +74,34 @@ export class PersonnelImportAbortedError extends Error {
 
   constructor(message: string, result: PersonnelImportApiResult) {
     super(message);
-    this.name = 'PersonnelImportAbortedError';
+    this.name = "PersonnelImportAbortedError";
     this.result = result;
   }
 }
 
 /** 操作者（登録・更新者）の ID を付与したリクエストヘッダーを作る */
 function operatorHeaders(opUser?: string | null): Record<string, string> {
-  return opUser ? { 'X-User-Id': opUser } : {};
+  return opUser ? { "X-User-Id": opUser } : {};
 }
 
 /** 未登録（404）を表す Error（画面で「未登録」処理を行うため、システムエラーと区別する） */
 export class PersonnelNotFoundError extends Error {
-  constructor(message = '要員情報が見つかりません。') {
+  constructor(message = "要員情報が見つかりません。") {
     super(message);
-    this.name = 'PersonnelNotFoundError';
+    this.name = "PersonnelNotFoundError";
   }
 }
 
 /** システムエラー（500 系・DB 接続不可など）を表す Error */
 export class PersonnelSystemError extends ApiError {
   constructor(message: string, code?: string, requestId?: string) {
-    super({ kind: 'server', message, code, requestId });
-    this.name = 'PersonnelSystemError';
+    super({ kind: "server", message, code, requestId });
+    this.name = "PersonnelSystemError";
   }
 }
 
 /**
- * 
+ *
  *   normalizeHttpError() で ApiError へ正規化（messageId / params を抽出）し、
  *   apiErrorMessage() で messages.ts の文言へ翻訳する。
  */
@@ -109,12 +110,8 @@ async function toRequestError(res: Response): Promise<Error> {
   const message = apiErrorMessage(apiError);
 
   // 500 系 / DB 接続不可など → システムエラー（未登録と区別する）
-  if (res.status >= 500 || apiError.code === 'SYSTEM_ERROR') {
-    return new PersonnelSystemError(
-      message,
-      apiError.code,
-      apiError.requestId,
-    );
+  if (res.status >= 500 || apiError.code === "SYSTEM_ERROR") {
+    return new PersonnelSystemError(message, apiError.code, apiError.requestId);
   }
 
   // 404 → 「未登録」（画面側で新規追加のフローに分岐する）
@@ -131,13 +128,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(apiUrl(url), {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
   } catch {
     // 通信到達前のエラー（プロキシ・ネットワーク断など）
     throw new PersonnelSystemError(
-      'サーバーに接続できませんでした。通信環境を確認してください。',
-      'NETWORK_ERROR',
+      "サーバーに接続できませんでした。通信環境を確認してください。",
+      "NETWORK_ERROR",
     );
   }
   if (!res.ok) {
@@ -163,11 +160,13 @@ export async function fetchPersonnelInfo(
 }
 
 /** 現在の登録要員数を取得する（GET /api/kadou/personnel/count/{year}） */
-export async function fetchPersonnelCount(year: number): Promise<number> {
-  const data = await request<{ year: string; count: number }>(
+export async function fetchPersonnelCount(
+  year: number,
+): Promise<fetchPersonnelCountResponse> {
+  const data = await request<fetchPersonnelCountResponse>(
     `/api/kadou/personnel/count/${year}`,
   );
-  return data.count;
+  return data;
 }
 
 /**
@@ -183,7 +182,11 @@ export async function fetchPersonnelCount(year: number): Promise<number> {
 export async function importPersonnelRows(
   year: number,
   rows: PersonnelImportApiRow[],
-  options: { dryRun?: boolean; overwrite?: boolean; opUser?: string | null } = {},
+  options: {
+    dryRun?: boolean;
+    overwrite?: boolean;
+    opUser?: string | null;
+  } = {},
 ): Promise<PersonnelImportApiResult> {
   const body = JSON.stringify({
     rows,
@@ -192,9 +195,9 @@ export async function importPersonnelRows(
   });
 
   const res = await fetch(apiUrl(`/api/kadou/personnel/import/${year}`), {
-    method: 'POST',
+    method: "POST",
     headers: {
-      'Content-Type': 'application/json',
+      "Content-Type": "application/json",
       ...operatorHeaders(options.opUser),
     },
     body,
@@ -212,13 +215,14 @@ export async function importPersonnelRows(
     detail = null;
   }
 
-  const d = detail as
-    | { code?: string; detail?: { message?: string; result?: PersonnelImportApiResult } }
-    | null;
+  const d = detail as {
+    code?: string;
+    detail?: { message?: string; result?: PersonnelImportApiResult };
+  } | null;
   const abortResult = d?.detail?.result;
   if (res.status === 409 && abortResult) {
     throw new PersonnelImportAbortedError(
-      d?.detail?.message ?? '取り込みを中止しました。',
+      d?.detail?.message ?? "取り込みを中止しました。",
       abortResult,
     );
   }
@@ -229,14 +233,12 @@ export async function importPersonnelRows(
   //       残したまま行内メッセージが出るだけになってしまう。
   //       ApiError にして 503 → kind:'maintenance' と判定させ、
   //       整屏切换到系统异常画面（SystemErrorScreen）させる。
-  if (res.status >= 500 || d?.code === 'SYSTEM_ERROR') {
+  if (res.status >= 500 || d?.code === "SYSTEM_ERROR") {
     throw await normalizeHttpError(res);
   }
 
   throw new Error(
-    typeof d?.detail === 'string'
-      ? d.detail
-      : '一括読み込みに失敗しました。',
+    typeof d?.detail === "string" ? d.detail : "一括読み込みに失敗しました。",
   );
 }
 
@@ -261,7 +263,7 @@ export async function savePersonnel(
   return request<PersonnelInfoResponse>(
     `/api/kadou/personnel/${encodeURIComponent(employeeNo)}/${year}`,
     {
-      method: 'PUT',
+      method: "PUT",
       headers: operatorHeaders(opUser),
       body: JSON.stringify(data),
     },
@@ -286,6 +288,6 @@ export async function deletePersonnel(
   // 当年度の稼働データ（稼働表行・割当・BUFFER）も同時に削除される（設計 7.9）
   return request<PersonnelDeleteResponse>(
     `/api/kadou/personnel/${encodeURIComponent(employeeNo)}/${year}`,
-    { method: 'DELETE' },
+    { method: "DELETE" },
   );
 }

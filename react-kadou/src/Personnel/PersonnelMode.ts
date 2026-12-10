@@ -1,5 +1,5 @@
-import type { Personnel } from '../WorkStatus/WorkStatusMode';
-import type { PersonnelImportRow } from './personnelImport';
+import type { Personnel } from "../WorkStatus/WorkStatusMode";
+import type { PersonnelImportRow } from "./personnelImport";
 
 export interface PersonnelInfoScreenProps {
   year: number;
@@ -15,4 +15,10 @@ export interface PersonnelInfoScreenProps {
   onDelete: (employeeNo: string) => void;
   hasWorkData?: (employeeNo: string) => boolean;
   active?: boolean;
+}
+
+export interface fetchPersonnelCountResponse {
+  totalDeptAll: number;
+  totalDeptTJ: number;
+  totalPartner: number;
 }

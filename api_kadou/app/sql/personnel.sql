@@ -8,10 +8,32 @@ ORDER BY department_id
 LIMIT 1
 
 -- :name: personnel_count
--- 要員情報画面：指定年度の登録要員数（異動で複数行ある場合は 1 名として数える）
-SELECT COUNT(DISTINCT employee_no) AS personnel_count
-FROM jn_personnel_master
-WHERE year_id = :year_id
+-- 要員情報画面：指定年度の登録要員数
+select
+  count(case when jn_department.kind in ('dept', 'partner') then 1 end) as total_dept_all,
+  count(case when jn_department.kind = 'dept' and jn_department.location = 'TJ' then 1 end) as total_dept_tj,
+  count(case when jn_department.kind = 'partner' then 1 end) as total_partner
+from (
+  -- 異動で同じ employee_no が 2 行ある場合は idou_flag = 1（最新）の 1 行だけを使う
+  select employee_no, department_id, year_id
+  from (
+    select
+      employee_no,
+      department_id,
+      year_id,
+      row_number() over (
+        partition by employee_no
+        order by idou_flag desc, (idoubi is null) asc, idoubi desc, department_id
+      ) as rn
+    from kadou_t4.jn_personnel_master
+    where year_id = :year_id
+  ) t
+  where t.rn = 1
+) as emp
+inner join kadou_t4.jn_department_master as jn_department
+        on emp.department_id = jn_department.department_id
+       and emp.year_id       = jn_department.year_id
+where jn_department.year_id = :year_id
 
 -- :name: personnel_delete
 -- 要員情報画面：要員の削除（年度 + 社員番号）

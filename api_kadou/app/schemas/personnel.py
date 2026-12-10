@@ -15,8 +15,9 @@ class PersonnelInfo(BaseModel):
 
 # 登録要員数（GET /api/kadou/personnel/count/{year} のレスポンス）
 class PersonnelCount(BaseModel):
-    year: str
-    count: int
+    totalDeptAll: int
+    totalDeptTJ: int
+    totalPartner: int
 
 
 # 一括取り込みの1件分（社員番号 / 名前 / 役割 / 所属）

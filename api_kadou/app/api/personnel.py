@@ -33,7 +33,7 @@ def get_personnel_list(year: str, db: Session = Depends(get_db)):
 # 現在の登録要員数（jn_personnel_master の件数）を返す。
 @router.get("/count/{year}", response_model=PersonnelCount)
 def get_personnel_count(year: str, db: Session = Depends(get_db)):
-    return PersonnelCount(year=year, count=count_personnel(db, year))
+    return count_personnel(db, year)
 
 
 # 社員情報の一括取り込み。

@@ -4,6 +4,7 @@ from app.core.commonUtils import _current_personnel, _personnel_rows, _pick_curr
 from app.core.errors import BusinessException
 from app.db.sql_Init import load_sql
 from app.schemas.commonUtils import PersonnelDto
+from app.schemas.personnel import PersonnelCount
 from app.schemas.workStatus import (
     DepartmentDto,
     ProjectDto,
@@ -267,8 +268,13 @@ def save_work_status(
 
 
 # 指定年度の登録要員数を返す。
-def count_personnel(db: Session, year_id: str) -> int:
-    return int(db.execute(text(load_sql("personnel.sql", "personnel_count")), {"year_id": year_id}).scalar_one())
+def count_personnel(db: Session, year_id: str) -> PersonnelCount:
+    row = db.execute(text(load_sql("personnel.sql", "personnel_count")), {"year_id": year_id}).mappings().first()
+    return PersonnelCount(
+        totalDeptAll=int(row["total_dept_all"]) if row else 0,
+        totalDeptTJ=int(row["total_dept_tj"]) if row else 0,
+        totalPartner=int(row["total_partner"]) if row else 0,
+    )
 
 
 # 社員番号で要員 1 件を取得する（無ければ None）。
