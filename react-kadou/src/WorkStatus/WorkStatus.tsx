@@ -289,7 +289,7 @@ const WeekCell = React.memo(
             autoFocus
             open={open}
             allowClear
-            placeholder="－"
+            placeholder=""
             value={value ?? undefined}
             options={options}
             onChange={(v?: string) => {
@@ -347,7 +347,7 @@ const WeekCell = React.memo(
                   {label}
                 </span>
               ) : (
-                <span className="ant-select-selection-placeholder">－</span>
+                <span className="ant-select-selection-placeholder" />
               )}
             </span>
           </div>
@@ -408,6 +408,8 @@ type ExcelFilterDropdownProps = {
   onCancel: () => void;
   /** 検索ボックスのプレースホルダ */
   searchPlaceholder?: string;
+  /** 漏斗を開いた回数。開くたびに検索をクリアするためのキー */
+  openKey?: number;
 };
 
 const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
@@ -416,17 +418,34 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
   onConfirm,
   onCancel,
   searchPlaceholder = "検索",
+  openKey = 0,
 }) => {
-  // 未指定（null）は全選択として扱う
+  // 未指定（null）は全選択扱い。空白も既定でチェックする
   const initial = useMemo(
     () =>
       selected === null
-        ? options.map((o) => o.value)
+        ? [...options.map((o) => o.value), BLANK_FILTER]
         : selected.filter((v) => v !== NONE_FILTER),
     [selected, options],
   );
   const [checked, setChecked] = useState<Set<string>>(() => new Set(initial));
   const [keyword, setKeyword] = useState("");
+
+  // 親の選択値が変わったら内部状態を同期（漏斗は閉じてもアンマウントされないため）
+  const initialKey = initial.join("|");
+  const syncedKeyRef = useRef(initialKey);
+  useEffect(() => {
+    if (syncedKeyRef.current === initialKey) return;
+    syncedKeyRef.current = initialKey;
+    setChecked(new Set(initialKey ? initialKey.split("|") : []));
+    setKeyword("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialKey]);
+
+  // 開くたびに検索をクリアする（検索は今回の操作だけ有効）
+  useEffect(() => {
+    setKeyword("");
+  }, [openKey]);
 
   // 検索キーワードで候補を絞る（大文字小文字を無視）
   const filteredOptions = useMemo(() => {
@@ -435,17 +454,64 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
     return options.filter((o) => o.text.toLowerCase().includes(k));
   }, [options, keyword]);
 
-  // 表示中の候補に対する全選択状態
-  const visibleValues = filteredOptions.map((o) => o.value);
-  const allChecked =
-    visibleValues.length > 0 && visibleValues.every((v) => checked.has(v));
-  const someChecked = visibleValues.some((v) => checked.has(v));
+  /** 検索中か（キーワードで候補を絞り込んでいるか） */
+  const searching = keyword.trim().length > 0;
 
-  /** 「(全選)」の切替: 表示中の候補を全選択 / 全解除 */
+  /** 検索結果の値一覧 */
+  const searchedValues = filteredOptions.map((o) => o.value);
+  /** 検索結果の値集合（判定を高速化） */
+  const searchedSet = useMemo(() => new Set(searchedValues), [searchedValues]);
+  /** 「空白」を候補に含めるか（未検索 or キーワードが「空白」に一致） */
+  const blankVisible = !searching || "空白".includes(keyword.trim());
+  /** 全選/確定の対象範囲（検索中は検索結果のみ、検索中は空白を含めない） */
+  const targetValues = blankVisible && !searching
+    ? [...searchedValues, BLANK_FILTER]
+    : searchedValues;
+
+  /** 検索中の既定チェックを個別に外した値 */
+  const [uncheckedInSearch, setUncheckedInSearch] = useState<Set<string>>(
+    () => new Set(),
+  );
+  // キーワードが変わったら個別解除をリセット
+  useEffect(() => {
+    setUncheckedInSearch((prev) => (prev.size === 0 ? prev : new Set()));
+  }, [keyword]);
+
+  /** その値がチェック済みか（検索中のヒット項目は既定でチェック済み） */
+  const isValueChecked = useCallback(
+    (v: string) =>
+      (searching && searchedSet.has(v) && !uncheckedInSearch.has(v)) ||
+      checked.has(v),
+    [searching, searchedSet, uncheckedInSearch, checked],
+  );
+
+  /** 実際に確定する値（検索中は検索結果のうちチェック状態のものだけ） */
+  const effectiveValues = useMemo(() => {
+    if (!searching) return Array.from(checked);
+    return searchedValues.filter((v) => isValueChecked(v));
+  }, [checked, searching, searchedValues, isValueChecked]);
+
+  /** 「(全選)」の状態（現在の候補がすべて選択済みか） */
+  const allChecked =
+    targetValues.length > 0 && targetValues.every((v) => isValueChecked(v));
+
+  /** 「(全選)」の切替 */
   const toggleAll = (next: boolean) => {
+    if (searching) {
+      // 検索中は検索結果の既定チェックだけを ON/OFF（checked は汚さない）
+      setUncheckedInSearch((prev) => {
+        const set = new Set(prev);
+        searchedValues.forEach((v) => {
+          if (next) set.delete(v);
+          else set.add(v);
+        });
+        return set;
+      });
+      return;
+    }
     setChecked((prev) => {
       const set = new Set(prev);
-      visibleValues.forEach((v) => {
+      targetValues.forEach((v) => {
         if (next) set.add(v);
         else set.delete(v);
       });
@@ -455,6 +521,31 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
 
   /** 個別値の切替 */
   const toggleOne = (value: string, next: boolean) => {
+    if (searching && searchedSet.has(value)) {
+      // 検索中は既定チェックの打ち消しフラグだけを更新
+      setUncheckedInSearch((prev) => {
+        const set = new Set(prev);
+        if (next) {
+          set.delete(value);
+          setChecked((c) => {
+            if (c.has(value)) return c;
+            const n = new Set(c);
+            n.add(value);
+            return n;
+          });
+        } else {
+          set.add(value);
+          setChecked((c) => {
+            if (!c.has(value)) return c;
+            const n = new Set(c);
+            n.delete(value);
+            return n;
+          });
+        }
+        return set;
+      });
+      return;
+    }
     setChecked((prev) => {
       const set = new Set(prev);
       if (next) set.add(value);
@@ -463,9 +554,9 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
     });
   };
 
-  const isBlankChecked = checked.has(BLANK_FILTER);
-  // 確定可能: 値が 1 つ以上、または空白が選択されている
-  const canConfirm = checked.size > 0;
+  const isBlankChecked = isValueChecked(BLANK_FILTER);
+  // 確定可能: 実際に確定される値が 1 つ以上ある
+  const canConfirm = effectiveValues.length > 0;
 
   return (
     <div className="ws-excel-filter">
@@ -480,48 +571,59 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
         />
       </div>
       <div className="ws-excel-filter-list">
-        <div className="ws-excel-filter-row">
-          <Checkbox
-            checked={allChecked}
-            indeterminate={!allChecked && someChecked}
-            onChange={(e) => toggleAll(e.target.checked)}
-          >
-            (全選)
-          </Checkbox>
-        </div>
+        {/* 検索中は「(全選)」を表示しない（検索結果の全項目が既定でチェック済みのため） */}
+        {searching ? null : (
+          <div className="ws-excel-filter-row">
+            <Checkbox
+              checked={allChecked}
+              onChange={(e) => toggleAll(e.target.checked)}
+            >
+              (全選)
+            </Checkbox>
+          </div>
+        )}
         {filteredOptions.map((o) => (
           <div key={o.value} className="ws-excel-filter-row ws-excel-filter-child">
             <Checkbox
-              checked={checked.has(o.value)}
+              checked={isValueChecked(o.value)}
               onChange={(e) => toggleOne(o.value, e.target.checked)}
             >
               {o.text}
             </Checkbox>
           </div>
         ))}
-        {/* 空白は最下部 */}
-        <div className="ws-excel-filter-row">
-          <Checkbox
-            checked={isBlankChecked}
-            onChange={(e) =>
-              setChecked((prev) => {
-                const set = new Set(prev);
-                if (e.target.checked) set.add(BLANK_FILTER);
-                else set.delete(BLANK_FILTER);
-                return set;
-              })
-            }
-          >
-            空白
-          </Checkbox>
-        </div>
+        {/* 空白は最下部（検索中は一致したときだけ表示する） */}
+        {blankVisible ? (
+          <div className="ws-excel-filter-row ws-excel-filter-child">
+            <Checkbox
+              checked={isBlankChecked}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setChecked((prev) => {
+                  const set = new Set(prev);
+                  if (on) set.add(BLANK_FILTER);
+                  else set.delete(BLANK_FILTER);
+                  return set;
+                });
+                setUncheckedInSearch((prev) => {
+                  if (!prev.has(BLANK_FILTER)) return prev;
+                  const set = new Set(prev);
+                  set.delete(BLANK_FILTER);
+                  return set;
+                });
+              }}
+            >
+              空白
+            </Checkbox>
+          </div>
+        ) : null}
       </div>
       <div className="ws-excel-filter-actions">
         <Button
           type="primary"
           size="small"
           disabled={!canConfirm}
-          onClick={() => onConfirm(Array.from(checked))}
+          onClick={() => onConfirm(effectiveValues)}
         >
           確定
         </Button>
@@ -1514,21 +1616,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     [projects],
   );
 
-  // 所属列の列ヘッダーフィルタ項目（部門マスタ）※未絞り込み時の候補
-  const deptFilterItems = useMemo(
-    () =>
-      departments.map((d) => ({
-        text: departmentLabelOf(departments, d.departmentId),
-        value: d.departmentId,
-      })),
-    [departments],
-  );
-
-  // 週列の列ヘッダーフィルタ項目（プロジェクト = 略称）※未絞り込み時の候補
-  const projectFilterItems = useMemo(
-    () => projects.map((p) => ({ text: p.abbr || p.name, value: p.projectId })),
-    [projects],
-  );
+  // 所属列の列ヘッダーフィルタ項目は filterOptions.dept で「実際に存在する部門」のみを生成する
 
   // 対象年度（1月1日を含む週 〜 12月31日を含む週）の全週列
   const allWeeks: WeekCol[] = useMemo(() => buildYearWeeks(year), [year]);
@@ -1722,53 +1810,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   }, [weeks, year]);
 
   /**
-   * 列ヘッダーフィルタの候補（Excel のオートフィルタと同じ挙動）。
-   *
-   * どこかの列で絞り込むと、他の列の候補は「その絞り込み結果に実際に存在する値」だけになる。
-   * 例: ある週で「桜・基幹刷新…」を選ぶと、他の週の候補はその担当者が実際に
-   *     入っているプロジェクトだけに絞られる。
-   *
-   *  - dept: 所属列の候補（他の条件を満たす要員に実際に存在する部門）
-   *  - week: 週列ごとの候補（その週に実際に割り当てがあるプロジェクト）
-   *
-   * ※候補を求めるときは「その列自身の条件」は除外する（自分の選択肢を広げられるように）。
-   * ※まだ何も絞り込んでいないときはマスタ全件を候補にする
-   *   （データがまだ無い週で候補が空になるのを避けるため）。
+   * 列ヘッダーフィルタの候補。他の列の絞り込みは考慮せず、その列の元データから作る
+   * （他の列の条件で候補を狭めると、週同士が相互に候補を潰してしまうため）。
    */
   const filterOptions = useMemo(() => {
-    const visibleWeekKeys = new Set(weeks.map((w) => w.key));
-    // 適用中の週列条件（表示中の週のみ）
-    const activeWeekFilters = Object.entries(weekProjectFilter).filter(
-      ([key, vals]) => vals.length > 0 && visibleWeekKeys.has(key),
-    );
-
-    // まだ何も絞り込んでいない → マスタ全件を候補にする
-    if (deptFilter.length === 0 && activeWeekFilters.length === 0) {
-      const week: Record<string, { text: string; value: string }[]> = {};
-      weeks.forEach((w) => {
-        week[w.key] = projectFilterItems;
-      });
-      return { dept: deptFilterItems, week };
-    }
-
-    /** exceptWeekKey 以外の条件と（withDept なら）部署条件を満たす要員 */
-    const rowsWithout = (exceptWeekKey: string | null, withDept: boolean) =>
-      draftPersonnel.filter((p) => {
-        if (
-          withDept &&
-          deptFilter.length > 0 &&
-          !deptFilter.includes(p.departmentId)
-        ) {
-          return false;
-        }
-        const cell = assignment[p.employeeNo] ?? {};
-        return activeWeekFilters.every(([key, wanted]) => {
-          if (key === exceptWeekKey) return true;
-          const pid = cell[key];
-          return !!pid && wanted.includes(pid);
-        });
-      });
-
     /** その週に実際に割り当てがあるプロジェクトを候補にする */
     const weekOptions = (weekKey: string, rows: PersonRow[]) => {
       const used = new Set<string>();
@@ -1781,16 +1826,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         .map((p) => ({ text: p.abbr || p.name, value: p.projectId }));
     };
 
-    // 所属列: 週列の条件を満たす要員に存在する部門
-    // 週列:   その週に実在するプロジェクト（自分の列の条件は除く）
+    // 週列: その週に実在するプロジェクト
     const week: Record<string, { text: string; value: string }[]> = {};
     weeks.forEach((w) => {
-      week[w.key] = weekOptions(w.key, rowsWithout(w.key, true));
+      week[w.key] = weekOptions(w.key, draftPersonnel);
     });
 
-    const deptUsed = new Set(
-      rowsWithout(null, false).map((p) => p.departmentId),
-    );
+    // 所属列: 要員に存在する部門
+    const deptUsed = new Set(draftPersonnel.map((p) => p.departmentId));
     const dept = departments
       .filter((d) => deptUsed.has(d.departmentId))
       .map((d) => ({
@@ -1799,17 +1842,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }));
 
     return { dept, week };
-  }, [
-    weeks,
-    draftPersonnel,
-    departments,
-    projects,
-    assignment,
-    deptFilter,
-    weekProjectFilter,
-    deptFilterItems,
-    projectFilterItems,
-  ]);
+  }, [weeks, draftPersonnel, departments, projects, assignment]);
 
   /**
    * 実際に表へ表示する要員。
@@ -3199,17 +3232,20 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
   /**
    * 所属列フィルタの確定（Excel 式）。
-   *  - 選択値が全件 = 絞り込みなし（空配列）
+   *  - 全項目（全ての部門 + 「空白」）を選択 = 絞り込みなし（空配列）
    *  - 1 つも選ばない = NONE_FILTER（0 行）
    *  - それ以外 = 選択値（BLANK_FILTER を含みうる）
+   *
+   * ※「全選 = 絞り込みなし」は、空白も含めて全部選んだ場合だけ。
+   *   全部門を選んでいても「空白」を選んでいなければ、空白行は除外される条件として扱う
+   *   （さもないと空白行が勝手に表示されてしまう）。
    */
   const confirmDeptFilter = useCallback(
     (values: string[]) => {
       const allValues = filterOptions.dept.map((o) => o.value);
-      const realValues = values.filter((v) => v !== BLANK_FILTER);
       const isAll =
-        realValues.length === allValues.length &&
-        !values.includes(BLANK_FILTER);
+        values.includes(BLANK_FILTER) &&
+        values.filter((v) => v !== BLANK_FILTER).length === allValues.length;
       if (values.length === 0) {
         setDeptFilter([NONE_FILTER]);
       } else if (isAll) {
@@ -3221,7 +3257,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     [filterOptions.dept],
   );
 
-  /** 週列フィルタの確定（Excel 式） */
+  /** 週列フィルタの確定（Excel 式）
+   *
+   * ※「全選 = 絞り込みなし」は、空白も含めて全部選んだ場合だけ。
+   *   全ての工程を選んでいても「空白」を選んでいなければ、
+   *   空白（未割当）の行は除外される条件として扱う。
+   */
   const confirmWeekFilter = useCallback(
     (weekKey: string, values: string[]) => {
       setWeekProjectFilter((prev) => {
@@ -3232,11 +3273,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           const allValues = (filterOptions.week[weekKey] ?? []).map(
             (o) => o.value,
           );
-          const realValues = values.filter((v) => v !== BLANK_FILTER);
           const isAll =
-            realValues.length === allValues.length &&
-            allValues.length > 0 &&
-            !values.includes(BLANK_FILTER);
+            values.includes(BLANK_FILTER) &&
+            values.filter((v) => v !== BLANK_FILTER).length ===
+              allValues.length;
           if (isAll) delete next[weekKey];
           else next[weekKey] = values;
         }
@@ -3244,6 +3284,37 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       });
     },
     [filterOptions.week],
+  );
+
+  /**
+   * 列ヘッダーフィルタの見た目（漏斗の色）用の「実際に絞り込んでいるか」判定。
+   *
+   * 「全選択（全ての値 + 空白）」は絞り込みなしと同じなので、漏斗を色付けしない。
+   *  - deptFilter / week フィルタが空 = 絞り込みなし
+   *  - 候補を全て（＋空白）選んでいる = 絞り込みなし
+   *  - それ以外（NONE = 全解除を含む）＝ 絞り込みあり
+   */
+  const isDeptFilterActive = useMemo(() => {
+    if (deptFilter.length === 0) return false;
+    const allValues = filterOptions.dept.map((o) => o.value);
+    return !(
+      deptFilter.includes(BLANK_FILTER) &&
+      deptFilter.filter((v) => v !== BLANK_FILTER).length === allValues.length
+    );
+  }, [deptFilter, filterOptions.dept]);
+
+  /** 週列ごとの「実際に絞り込んでいるか」（全選択＋空白 = 絞り込みなし） */
+  const isWeekFilterActive = useCallback(
+    (weekKey: string) => {
+      const values = weekProjectFilter[weekKey] ?? [];
+      if (values.length === 0) return false;
+      const allValues = (filterOptions.week[weekKey] ?? []).map((o) => o.value);
+      return !(
+        values.includes(BLANK_FILTER) &&
+        values.filter((v) => v !== BLANK_FILTER).length === allValues.length
+      );
+    },
+    [weekProjectFilter, filterOptions.week],
   );
 
   /** テーブル列定義（要員 + 月グループ配下の週列 + 集計列） */
@@ -3348,11 +3419,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         filters: filterOptions.dept,
         filterMultiple: true,
         filteredValue: deptFilter.length > 0 ? deptFilter : null,
+        // 全選択（= 絞り込みなし）のときは漏斗を色付けしない
+        filtered: isDeptFilterActive,
         // Excel 式の列ヘッドフィルタ（全選 / 空白 / 確定・取消）
-        filterDropdown: ({ close }) => (
+        filterDropdown: ({ close, visible }) => (
           <ExcelFilterDropdown
             options={filterOptions.dept}
             selected={deptFilter.length > 0 ? deptFilter : null}
+            openKey={visible ? 1 : 0}
             onConfirm={(values) => {
               confirmDeptFilter(values);
               close();
@@ -3394,8 +3468,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             (weekProjectFilter[w.key]?.length ?? 0) > 0
               ? weekProjectFilter[w.key]
               : null,
+          // 全選択（= 絞り込みなし）のときは漏斗を色付けしない
+          filtered: isWeekFilterActive(w.key),
           // Excel 式の列ヘッドフィルタ（全選 / 空白 / 確定・取消）
-          filterDropdown: ({ close }) => (
+          filterDropdown: ({ close, visible }) => (
             <ExcelFilterDropdown
               options={filterOptions.week[w.key] ?? []}
               selected={
@@ -3403,6 +3479,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                   ? weekProjectFilter[w.key]
                   : null
               }
+              openKey={visible ? 1 : 0}
               onConfirm={(values) => {
                 confirmWeekFilter(w.key, values);
                 close();
@@ -3440,7 +3517,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               const pid = assignment[row.employeeNo]?.[w.key];
               const prj = pid ? projectMap.get(pid) : undefined;
               const unpaidCell = isUnpaidAt(row.employeeNo, w.key);
-              const label = prj ? prj.abbr || prj.name : pid || "－";
+              const label = prj ? prj.abbr || prj.name : (pid ?? "");
               return (
                 <div
                   className="ws-week-cell ws-week-cell-past"
@@ -3498,7 +3575,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                     }}
                   >
                     <span className="cell-chip-text">
-                      {prj ? prj.abbr || prj.name : "－"}
+                      {prj ? prj.abbr || prj.name : ""}
                     </span>
                     {sel ? <span className="cell-chip-mark">✓</span> : null}
                   </div>
@@ -3663,6 +3740,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     pastYear,
     confirmDeptFilter,
     confirmWeekFilter,
+    isDeptFilterActive,
+    isWeekFilterActive,
   ]);
 
   /** テーブルデータ（表示中の要員） */
@@ -3917,7 +3996,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       {/* 凡例 */}
       <div className="ws-legend">
         <span className="legend-item">{LEAVE_PROJECT_LABEL}</span>
-        <span className="legend-item">未割当（－）</span>
+        <span className="legend-item">未割当（ ）</span>
         <span
           className="legend-item ws-legend-unpaid"
           title="BUFFER（契約外・非計費）"
