@@ -55,16 +55,21 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
       const user = await loginApi(userId, password);
       onLogin(user);
     } catch (err) {
-      // 認証失敗（401・AUTH_REQUIRED）と通信異常（タイムアウト/ネットワーク断/サーバー障害）を
-      // 区別して表示する。メッセージ本文はバックエンドが返すものをそのまま使う（単一性源）。
       if (!notifySystemError(err)) {
+        let showMsg = apiErrorMessage(err);
+        // 如果是 ApiError，并且是认证相关，覆盖提示
+        if (isApiError(err)) {
+          if (err.status === 401 || err.message === "E_KADOU_064") {
+            showMsg = "ユーザーIDまたはパスワードが違います。";
+          }
+        }
         const kind =
           isApiError(err) &&
           (NETWORK_KINDS as readonly string[]).includes(err.kind)
             ? "network"
             : "auth";
         setErrorKind(kind);
-        setError(apiErrorMessage(err));
+        setError(showMsg);
       }
     } finally {
       setLoading(false);
@@ -93,6 +98,11 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
             name="userId"
             rules={[
               { required: true, message: "ユーザーIDを入力してください。" },
+              {
+                pattern: /^\d+$/,
+                message: "ユーザーIDは数字のみで入力してください。",
+              },
+              { max: 5, message: "ユーザーIDは5桁以内で入力してください。" },
             ]}
           >
             <Input
@@ -100,23 +110,30 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
               prefix={<UserOutlined />}
               placeholder="ユーザーID"
               autoComplete="username"
-              maxLength={20}
+              maxLength={5}
               onChange={() => {
                 if (error) setError("");
               }}
             />
           </Form.Item>
+
           <Form.Item
             label="パスワード"
             name="password"
-            rules={passwordFormRules}
+            rules={[
+              { required: true, message: "パスワードを入力してください。" },
+              {
+                max: 50,
+                message: "パスワードは50文字以内で入力してください。",
+              },
+            ]}
           >
             <Input.Password
               size="large"
               prefix={<LockOutlined />}
               placeholder="パスワード"
               autoComplete="current-password"
-              maxLength={PASSWORD_MAX_LENGTH}
+              maxLength={50}
               onChange={() => {
                 if (error) setError("");
               }}
