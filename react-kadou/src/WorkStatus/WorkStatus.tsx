@@ -410,6 +410,12 @@ type ExcelFilterDropdownProps = {
   searchPlaceholder?: string;
   /** 漏斗を開いた回数。開くたびに検索をクリアするためのキー */
   openKey?: number;
+  /** 列名（「xx」からフィルターをクリア の表示に使う） */
+  columnTitle?: string;
+  /** この列の絞り込みが適用されているか（クリア行の活性に使う） */
+  filterActive?: boolean;
+  /** この列の絞り込みを解除する（呼ぶと漏斗は閉じる） */
+  onClearFilter?: () => void;
 };
 
 const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
@@ -419,6 +425,9 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
   onCancel,
   searchPlaceholder = "検索",
   openKey = 0,
+  columnTitle,
+  filterActive = false,
+  onClearFilter,
 }) => {
   // 未指定（null）は全選択扱い。空白も既定でチェックする
   const initial = useMemo(
@@ -560,6 +569,18 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
 
   return (
     <div className="ws-excel-filter">
+      {/* 「xx」からフィルターをクリア（絞り込みなしのときはグレーで無効） */}
+      <button
+        type="button"
+        className="ws-excel-filter-clear"
+        disabled={!filterActive}
+        onClick={() => {
+          if (!filterActive) return;
+          onClearFilter?.();
+        }}
+      >
+        「{columnTitle ?? ""}」からフィルターをクリア
+      </button>
       <div className="ws-excel-filter-search">
         <Input
           allowClear
@@ -1810,11 +1831,39 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   }, [weeks, year]);
 
   /**
-   * 列ヘッダーフィルタの候補。他の列の絞り込みは考慮せず、その列の元データから作る
-   * （他の列の条件で候補を狭めると、週同士が相互に候補を潰してしまうため）。
+   * 列ヘッダーフィルタの候補（Excel のオートフィルタと同じ级联）。
+   * 他の列の条件は適用し、本列自身の条件は除外して候補を作る。
    */
   const filterOptions = useMemo(() => {
-    /** その週に実際に割り当てがあるプロジェクトを候補にする */
+    const visibleWeekKeys = new Set(weeks.map((w) => w.key));
+    const activeWeekFilters = Object.entries(weekProjectFilter).filter(
+      ([k, v]) => v.length > 0 && visibleWeekKeys.has(k),
+    );
+    /** 指定の週列だけを除外して、他の列の条件を満たす要員を返す */
+    const rowsExcept = (exceptWeekKey: string | null, withDept: boolean) =>
+      draftPersonnel.filter((p) => {
+        if (withDept && deptFilter.length > 0) {
+          const wantBlank = deptFilter.includes(BLANK_FILTER);
+          const wantValues = deptFilter.filter(
+            (v) => v !== BLANK_FILTER && v !== NONE_FILTER,
+          );
+          if (deptFilter.includes(NONE_FILTER)) return false;
+          const ok = p.departmentId
+            ? wantValues.includes(p.departmentId)
+            : wantBlank;
+          if (!ok) return false;
+        }
+        const cell = assignment[p.employeeNo] ?? {};
+        return activeWeekFilters.every(([k, wanted]) => {
+          if (k === exceptWeekKey) return true;
+          if (wanted.includes(NONE_FILTER)) return false;
+          const pid = cell[k];
+          if (!pid) return wanted.includes(BLANK_FILTER);
+          return wanted.includes(pid);
+        });
+      });
+
+    /** その週に実在するプロジェクトを候補にする */
     const weekOptions = (weekKey: string, rows: PersonRow[]) => {
       const used = new Set<string>();
       rows.forEach((p) => {
@@ -1826,14 +1875,16 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         .map((p) => ({ text: p.abbr || p.name, value: p.projectId }));
     };
 
-    // 週列: その週に実在するプロジェクト
+    // 週列: 所属条件と他の週条件を反映（自分の週条件は除外）
     const week: Record<string, { text: string; value: string }[]> = {};
     weeks.forEach((w) => {
-      week[w.key] = weekOptions(w.key, draftPersonnel);
+      week[w.key] = weekOptions(w.key, rowsExcept(w.key, true));
     });
 
-    // 所属列: 要員に存在する部門
-    const deptUsed = new Set(draftPersonnel.map((p) => p.departmentId));
+    // 所属列: 週条件のみ反映（所属自身の条件は除外）
+    const deptUsed = new Set(
+      rowsExcept(null, false).map((p) => p.departmentId),
+    );
     const dept = departments
       .filter((d) => deptUsed.has(d.departmentId))
       .map((d) => ({
@@ -1842,7 +1893,15 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }));
 
     return { dept, week };
-  }, [weeks, draftPersonnel, departments, projects, assignment]);
+  }, [
+    weeks,
+    draftPersonnel,
+    departments,
+    projects,
+    assignment,
+    deptFilter,
+    weekProjectFilter,
+  ]);
 
   /**
    * 実際に表へ表示する要員。
@@ -3427,6 +3486,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             options={filterOptions.dept}
             selected={deptFilter.length > 0 ? deptFilter : null}
             openKey={visible ? 1 : 0}
+            columnTitle="所属"
+            filterActive={isDeptFilterActive}
+            onClearFilter={() => {
+              setDeptFilter([]);
+              close();
+            }}
             onConfirm={(values) => {
               confirmDeptFilter(values);
               close();
@@ -3480,6 +3545,16 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                   : null
               }
               openKey={visible ? 1 : 0}
+              columnTitle={`${w.monday.format("M/D")}〜${w.sunday.format("M/D")}`}
+              filterActive={isWeekFilterActive(w.key)}
+              onClearFilter={() => {
+                setWeekProjectFilter((prev) => {
+                  const next = { ...prev };
+                  delete next[w.key];
+                  return next;
+                });
+                close();
+              }}
               onConfirm={(values) => {
                 confirmWeekFilter(w.key, values);
                 close();
