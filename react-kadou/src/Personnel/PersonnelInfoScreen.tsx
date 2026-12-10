@@ -92,6 +92,38 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
    */
   const [departmentsError, setDepartmentsError] = useState(false);
 
+  /** 登録要員数をバックエンドから取得する */
+  const reloadPersonnelCount = useCallback(async () => {
+    try {
+      const res = await fetchPersonnelCount(year);
+      let message = ``;
+      if (
+        res.totalDeptAll !== 0 &&
+        (res.totalDeptTJ !== 0 || res.totalPartner !== 0)
+      ) {
+        message = `現在の登録要員数：${res.totalDeptAll} 名 （内`;
+      } else {
+        message = `現在の登録要員数：${res.totalDeptAll} 名`;
+      }
+
+      if (res.totalDeptTJ !== 0 && res.totalPartner === 0) {
+        message = `${message} 天津要員：${res.totalDeptTJ} 名）`;
+      } else if (res.totalDeptTJ === 0 && res.totalPartner !== 0) {
+        message = `${message} 協力社員：${res.totalPartner}名）`;
+      } else if (res.totalDeptTJ !== 0 && res.totalPartner !== 0) {
+        message = `${message} 天津要員：${res.totalDeptTJ} 名 協力社員：${res.totalPartner}名）`;
+      }
+      setCountMessage(message);
+    } catch (e) {
+      // 取得できなかった場合は 0 件ではなく「-」を表示する（画面は操作可能なまま）
+      // システムエラーはグローバル画面へ、業務エラーは画面内で通知する
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t("E_KADOU_088")));
+      }
+      setCountMessage(`現在の登録要員数：0 名`);
+    }
+  }, [year]);
+
   // 年度が変わったとき・この画面が表示されたときに部門マスタを取り直す。
   // ※全画面は常時マウントされているため、部門管理で部門を追加して戻ってきても
   //   再取得が走らない。「表示中（active）」になったタイミングで取り直して
@@ -125,7 +157,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     return () => {
       alive = false;
     };
-  }, [year, active]);
+  }, [year, active, reloadPersonnelCount]);
 
   // 入力中の社員番号
   const [employeeNo, setEmployeeNo] = useState("");
@@ -197,43 +229,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     role: string;
     deptId: string | undefined;
   } | null>(null);
-
-  /** 登録要員数をバックエンドから取得する */
-  const reloadPersonnelCount = useCallback(async () => {
-    try {
-      const res = await fetchPersonnelCount(year);
-      let message = ``;
-      if (
-        res.totalDeptAll !== 0 &&
-        (res.totalDeptTJ !== 0 || res.totalPartner !== 0)
-      ) {
-        message = `現在の登録要員数：${res.totalDeptAll} 名 （内`;
-      } else {
-        message = `現在の登録要員数：${res.totalDeptAll} 名`;
-      }
-
-      if (res.totalDeptTJ !== 0 && res.totalPartner === 0) {
-        message = `${message} 天津要員：${res.totalDeptTJ} 名）`;
-      } else if (res.totalDeptTJ === 0 && res.totalPartner !== 0) {
-        message = `${message} 協力社員：${res.totalPartner}名）`;
-      } else if (res.totalDeptTJ !== 0 && res.totalPartner !== 0) {
-        message = `${message} 天津要員：${res.totalDeptTJ} 名 協力社員：${res.totalPartner}名）`;
-      }
-      setCountMessage(message);
-    } catch (e) {
-      // 取得できなかった場合は 0 件ではなく「-」を表示する（画面は操作可能なまま）
-      // システムエラーはグローバル画面へ、業務エラーは画面内で通知する
-      if (!notifySystemError(e)) {
-        message.error(apiErrorMessage(e, t("E_KADOU_088")));
-      }
-      setCountMessage(`現在の登録要員数：0 名`);
-    }
-  }, [year]);
-
-  // 年度が変わったら要員数を取り直す
-  useEffect(() => {
-    void reloadPersonnelCount();
-  }, [reloadPersonnelCount]);
 
   /** 部門名 → 部門ID（一括取り込み後の表示用。部門マスタから引く） */
   const deptIdByName = useMemo(
