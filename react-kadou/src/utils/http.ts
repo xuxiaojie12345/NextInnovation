@@ -22,7 +22,7 @@ export interface RequestOptions {
   operatorId?: string | null;
 }
 
-const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
 
 /**
  * API のベースURL（.env.production の REACT_APP_API_BASE_URL で設定）。
@@ -43,9 +43,6 @@ export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   return `${API_BASE}${path}`;
 }
-
-/** 保存系などの長い処理に使うタイムアウト */
-export const SAVE_TIMEOUT_MS = 60_000;
 
 export async function httpRequest<T>(
   url: string,

@@ -1,5 +1,5 @@
 import type { Department } from '../WorkStatus/WorkStatusMode';
-import { httpRequest, SAVE_TIMEOUT_MS } from '../utils/http';
+import { httpRequest } from '../utils/http';
 
 /** 部門 API の共通リクエスト（設計案 4.4 のタイムアウト / エラー正規化を適用） */
 interface DeptRequest {
@@ -15,7 +15,6 @@ async function request<T>(url: string, opts: DeptRequest = {}): Promise<T> {
     method: opts.method ?? 'GET',
     body: opts.body,
     operatorId: opts.opUser,
-    timeoutMs: SAVE_TIMEOUT_MS,
     retry: (opts.method ?? 'GET') === 'GET',
   });
 }

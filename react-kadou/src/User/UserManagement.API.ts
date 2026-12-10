@@ -4,7 +4,7 @@ import {
   YAKUSHOKU_ROLE_MAP,
   ROLE_TO_KUBUN,
 } from '../constants/options';
-import { httpRequest, SAVE_TIMEOUT_MS } from '../utils/http';
+import { httpRequest } from '../utils/http';
 
 /** バックエンドのユーザーAPI レスポンス（role は役職区分コード '0'/'1'/'2'） */
 interface UserDto {
@@ -41,7 +41,6 @@ async function request<T>(url: string, opts: UserRequest = {}): Promise<T> {
     method: opts.method ?? 'GET',
     body: opts.body,
     operatorId: opts.opUser,
-    timeoutMs: SAVE_TIMEOUT_MS,
     retry: (opts.method ?? 'GET') === 'GET',
   });
 }

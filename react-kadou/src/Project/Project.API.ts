@@ -17,7 +17,7 @@
  * ・GET は 5xx / タイムアウト時に 1 回自動再試行する
  */
 
-import { httpRequest, SAVE_TIMEOUT_MS } from "../utils/http";
+import { httpRequest } from "../utils/http";
 import { isApiError } from "../utils/ApiError";
 import { apiErrorMessage } from "../utils/errorMessage";
 
@@ -152,7 +152,6 @@ async function request<T>(url: string, opts: ProjectRequest = {}): Promise<T> {
     method,
     body: opts.body,
     operatorId: opts.opUser,
-    timeoutMs: SAVE_TIMEOUT_MS,
     // GET のみ 5xx / タイムアウト時に 1 回再試行する（ログイン画面の方針に合わせる）
     retry: method === "GET",
   });

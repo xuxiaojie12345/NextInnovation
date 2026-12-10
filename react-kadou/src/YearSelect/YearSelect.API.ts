@@ -23,7 +23,6 @@ export interface YearSelectResponse {
 export async function fetchYearSelect(): Promise<YearSelectItem[]> {
   const data = await httpRequest<YearSelectResponse>('/api/year-summaries', {
     retry: true,
-    timeoutMs: 10_000,
   });
   return data.years;
 }

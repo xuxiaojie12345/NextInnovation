@@ -26,7 +26,6 @@ export async function loginApi(
   const data = await httpRequest<LoginResponse>('/api/auth/loginAPI', {
     method: 'POST',
     body: { userId, password },
-    timeoutMs: 10_000,
   });
   const { role, roleLabel } =
     YAKUSHOKU_ROLE_MAP[data.yakushokukubun] ?? DEFAULT_ROLE;

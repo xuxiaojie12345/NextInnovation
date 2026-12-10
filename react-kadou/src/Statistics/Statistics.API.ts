@@ -14,7 +14,7 @@
  * ・統計は保存しない（参照のみ）
  */
 
-import { httpRequest, SAVE_TIMEOUT_MS } from '../utils/http';
+import { httpRequest } from '../utils/http';
 import type { Personnel } from '../WorkStatus/WorkStatusMode';
 
 /** 部門別の統計値（API レスポンスの departments 要素） */
@@ -92,7 +92,6 @@ export async function fetchJinanWorkRate(
     `/api/kadou/${year}/stats/jinan${query}`,
     {
       method: 'GET',
-      timeoutMs: SAVE_TIMEOUT_MS,
       // GET のみ 5xx / タイムアウト時に 1 回再試行する（要員管理 / プロジェクト管理と同じ）
       retry: true,
     },
