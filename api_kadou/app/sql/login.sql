@@ -1,4 +1,4 @@
-
+-- :name: user_login
 SELECT
     u.user_id,
     u.shimei,
@@ -11,3 +11,4 @@ LEFT JOIN jn_department_master d
     AND d.year_id = :year_id
 WHERE u.user_id = :user_id
   AND u.password = :password
+LIMIT 1
