@@ -33,7 +33,7 @@ import {
 const makeDepartment = (overrides: Partial<Department> = {}): Department => ({
   departmentId: 'dept-0001',
   name: '第一開発部',
-  location: '済南',
+  location: 'JN',
   ...overrides,
 });
 
@@ -347,7 +347,7 @@ describe('getJinanTargetDepartmentIds', () => {
       makeDepartment({
         departmentId: 'D2',
         name: '天津1',
-        location: '天津',
+        location: 'TJ',
       }),
       makeDepartment({
         departmentId: 'D3',

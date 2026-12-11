@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.routes import router as api_v1_router
+from app.api.department import router as department_router
 from app.core.settings import settings
 
 app = FastAPI(title="React-FastAPI-MySQL 后端")
@@ -16,7 +17,7 @@ app.add_middleware(
 
 # 注册路由
 app.include_router(api_v1_router)
-
+app.include_router(department_router)
 
 @app.get("/api/health")
 def health():
