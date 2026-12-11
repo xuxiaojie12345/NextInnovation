@@ -79,9 +79,9 @@ export interface PersonnelImportResult {
 
 /** ファイル選択ダイアログで許可する拡張子 */
 export const PERSONNEL_IMPORT_ACCEPT =
-  '.xlsx,.xlsm,.xls,.csv,text/csv,' +
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,' +
-  'application/vnd.ms-excel';
+  ".xlsx,.xlsm,.xls,.csv,text/csv," +
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet," +
+  "application/vnd.ms-excel";
 
 /**
  * 固定テンプレートのレイアウト。
@@ -104,7 +104,7 @@ export const PERSONNEL_TEMPLATE = {
 
 /** 画面に表示する形式の説明（固定テンプレート） */
 export const PERSONNEL_IMPORT_FORMAT_HINT =
-  '形式：社員番号／名前／役割／所属（1行目は見出し行）。Excel(.xlsx)・CSV に対応。同じ社員番号は上書きします。';
+  "形式：社員番号／名前／役割／所属（1行目は見出し行）。同じ社員番号は上書きします。";
 
 // ---------------------------------------------------------------------------
 // 文字列ユーティリティ
@@ -116,20 +116,20 @@ const toHalfWidth = (value: string): string =>
     .replace(/[\uFF01-\uFF5E]/g, (c) =>
       String.fromCharCode(c.charCodeAt(0) - 0xfee0),
     )
-    .replace(/\u3000/g, ' ');
+    .replace(/\u3000/g, " ");
 
 /** 見出し比較用の正規化（半角化・小文字化・空白／括弧書きの除去） */
 export const normalizeKey = (value: string): string =>
   toHalfWidth(value)
     .toLowerCase()
-    .replace(/\s+/g, '')
-    .replace(/[（(].*?[)）]/g, '');
+    .replace(/\s+/g, "")
+    .replace(/[（(].*?[)）]/g, "");
 
 /** セル値を正規化する（全角スペース除去・前後空白除去・数値の ".0" 除去） */
 const normalizeCellValue = (raw: string): string => {
-  const value = raw.replace(/\u00a0/g, ' ').trim();
+  const value = raw.replace(/\u00a0/g, " ").trim();
   // Excel が数値セルを "10001.0" のように返す場合があるため整数表記へ寄せる
-  return /^-?\d+\.0+$/.test(value) ? value.replace(/\.0+$/, '') : value;
+  return /^-?\d+\.0+$/.test(value) ? value.replace(/\.0+$/, "") : value;
 };
 
 // ---------------------------------------------------------------------------
@@ -138,10 +138,10 @@ const normalizeCellValue = (raw: string): string => {
 
 /** 一括読み込みテンプレートの種別 */
 export type ImportTemplateKind =
-  | 'personnel'
-  | 'project'
-  | 'holiday'
-  | 'unknown';
+  | "personnel"
+  | "project"
+  | "holiday"
+  | "unknown";
 
 // NOTE: テンプレートの判定は「シート名」で行う（IMPORT_SHEET_RULES /
 //       detectTemplateBySheetName を参照）。以前は 1 ファイル＝1 テンプレート
@@ -155,7 +155,7 @@ export type ImportTemplateKind =
 /** 1行を区切り文字で分割する（ダブルクォート対応） */
 const splitDelimitedLine = (line: string, delimiter: string): string[] => {
   const out: string[] = [];
-  let cur = '';
+  let cur = "";
   let inQuotes = false;
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i];
@@ -174,7 +174,7 @@ const splitDelimitedLine = (line: string, delimiter: string): string[] => {
       inQuotes = true;
     } else if (ch === delimiter) {
       out.push(cur);
-      cur = '';
+      cur = "";
     } else {
       cur += ch;
     }
@@ -185,19 +185,19 @@ const splitDelimitedLine = (line: string, delimiter: string): string[] => {
 
 /** 区切り文字を推定する（先頭行の出現数が多いもの） */
 const detectDelimiter = (text: string): string => {
-  const firstLine = text.split(/\r?\n/).find((l) => l.trim() !== '') ?? '';
+  const firstLine = text.split(/\r?\n/).find((l) => l.trim() !== "") ?? "";
   const counts: Array<[string, number]> = [
-    ['\t', (firstLine.match(/\t/g) ?? []).length],
-    [',', (firstLine.match(/,/g) ?? []).length],
-    [';', (firstLine.match(/;/g) ?? []).length],
+    ["\t", (firstLine.match(/\t/g) ?? []).length],
+    [",", (firstLine.match(/,/g) ?? []).length],
+    [";", (firstLine.match(/;/g) ?? []).length],
   ];
   counts.sort((a, b) => b[1] - a[1]);
-  return counts[0][1] > 0 ? counts[0][0] : ',';
+  return counts[0][1] > 0 ? counts[0][0] : ",";
 };
 
 /** CSV / タブ区切りテキストを行列へ変換する */
 const parseDelimitedText = (text: string): string[][] => {
-  const body = text.replace(/^\uFEFF/, '');
+  const body = text.replace(/^\uFEFF/, "");
   const delimiter = detectDelimiter(body);
   return body
     .split(/\r?\n/)
@@ -233,10 +233,10 @@ const findEndOfCentralDirectory = (view: DataView): number => {
 const listZipEntries = (view: DataView): ZipEntry[] => {
   const eocd = findEndOfCentralDirectory(view);
   if (eocd < 0) {
-    throw new Error('Excel ファイルとして認識できませんでした。');
+    throw new Error("Excel ファイルとして認識できませんでした。");
   }
   const entryCount = view.getUint16(eocd + 10, true);
-  const decoder = new TextDecoder('utf-8');
+  const decoder = new TextDecoder("utf-8");
   const entries: ZipEntry[] = [];
   let offset = view.getUint32(eocd + 16, true);
 
@@ -275,11 +275,11 @@ const inflateRaw = async (data: Uint8Array): Promise<Uint8Array> => {
 
   if (!Ctor) {
     throw new Error(
-      'お使いの環境は .xlsx の読み込みに未対応です。CSV で保存し直してください。',
+      "お使いの環境は .xlsx の読み込みに未対応です。CSV で保存し直してください。",
     );
   }
 
-  const stream = new Ctor('deflate-raw');
+  const stream = new Ctor("deflate-raw");
   const writer = stream.writable.getWriter();
   void writer.write(data);
   void writer.close();
@@ -316,18 +316,18 @@ const readZipEntryText = async (
   const start = entry.localHeaderOffset + 30 + nameLength + extraLength;
   const compressed = bytes.subarray(start, start + entry.compressedSize);
 
-  if (entry.method === 0) return new TextDecoder('utf-8').decode(compressed);
+  if (entry.method === 0) return new TextDecoder("utf-8").decode(compressed);
   if (entry.method !== 8) {
-    throw new Error('Excel 内に未対応の圧縮形式が含まれています。');
+    throw new Error("Excel 内に未対応の圧縮形式が含まれています。");
   }
-  return new TextDecoder('utf-8').decode(await inflateRaw(compressed));
+  return new TextDecoder("utf-8").decode(await inflateRaw(compressed));
 };
 
 /** XML 文字列を Document へ変換する */
 const parseXml = (xml: string): Document => {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length > 0) {
-    throw new Error('Excel の内容を解析できませんでした。');
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) {
+    throw new Error("Excel の内容を解析できませんでした。");
   }
   return doc;
 };
@@ -344,7 +344,7 @@ const readTextElement = (el: Element): string => {
   // 文字列は <si> 直下の <t>、または <r><t> の 2 パターン
   const direct = Array.from(el.children).filter((c) => {
     const name = c.tagName.toLowerCase();
-    return name === 't' || name === 'r';
+    return name === "t" || name === "r";
   });
   if (direct.length === 0) {
     // <si> 直下に <t> が無い場合は従来どおり（注音だけ除外して）連結する
@@ -352,26 +352,26 @@ const readTextElement = (el: Element): string => {
   }
   return direct
     .map((c) =>
-      c.tagName.toLowerCase() === 't'
-        ? c.textContent ?? ''
+      c.tagName.toLowerCase() === "t"
+        ? (c.textContent ?? "")
         : readTextExcludingPhonetic(c),
     )
-    .join('');
+    .join("");
 };
 
 /** 注音（rPh / phoneticPr）配下の <t> を除いて <t> を連結する */
 const readTextExcludingPhonetic = (el: Element): string =>
-  Array.from(el.getElementsByTagName('t'))
+  Array.from(el.getElementsByTagName("t"))
     .filter((t) => !isInsidePhonetic(t))
-    .map((t) => t.textContent ?? '')
-    .join('');
+    .map((t) => t.textContent ?? "")
+    .join("");
 
 /** <rPh> / <phoneticPr> 配下かどうか */
 const isInsidePhonetic = (el: Element): boolean => {
   let node: Element | null = el.parentElement;
   while (node) {
     const name = node.tagName.toLowerCase();
-    if (name === 'rph' || name === 'phoneticpr') return true;
+    if (name === "rph" || name === "phoneticpr") return true;
     node = node.parentElement;
   }
   return false;
@@ -381,12 +381,12 @@ const isInsidePhonetic = (el: Element): boolean => {
 const parseSharedStrings = (xml: string | undefined): string[] => {
   if (!xml) return [];
   const doc = parseXml(xml);
-  return Array.from(doc.getElementsByTagName('si')).map(readTextElement);
+  return Array.from(doc.getElementsByTagName("si")).map(readTextElement);
 };
 
 /** セル参照（例 "C12"）から 0 始まりの列番号を得る */
 const columnIndexOfRef = (ref: string): number => {
-  const letters = /^([A-Za-z]+)/.exec(ref)?.[1]?.toUpperCase() ?? '';
+  const letters = /^([A-Za-z]+)/.exec(ref)?.[1]?.toUpperCase() ?? "";
   let index = 0;
   for (const ch of letters) {
     index = index * 26 + (ch.charCodeAt(0) - 64);
@@ -399,37 +399,43 @@ const parseSheet = (xml: string, sharedStrings: string[]): string[][] => {
   const doc = parseXml(xml);
   const rows: string[][] = [];
 
-  Array.from(doc.getElementsByTagName('row')).forEach((rowEl, fallbackIndex) => {
-    const rowNumber = Number(rowEl.getAttribute('r') ?? fallbackIndex + 1);
-    const cells: string[] = [];
+  Array.from(doc.getElementsByTagName("row")).forEach(
+    (rowEl, fallbackIndex) => {
+      const rowNumber = Number(rowEl.getAttribute("r") ?? fallbackIndex + 1);
+      const cells: string[] = [];
 
-    Array.from(rowEl.getElementsByTagName('c')).forEach((cellEl, cellIndex) => {
-      const ref = cellEl.getAttribute('r') ?? '';
-      const columnIndex = ref ? columnIndexOfRef(ref) : cellIndex;
-      const type = cellEl.getAttribute('t');
-      let raw = '';
+      Array.from(rowEl.getElementsByTagName("c")).forEach(
+        (cellEl, cellIndex) => {
+          const ref = cellEl.getAttribute("r") ?? "";
+          const columnIndex = ref ? columnIndexOfRef(ref) : cellIndex;
+          const type = cellEl.getAttribute("t");
+          let raw = "";
 
-      if (type === 's') {
-        // 共有文字列（sharedStrings）への参照
-        const index = Number(cellEl.getElementsByTagName('v')[0]?.textContent ?? '');
-        raw = Number.isInteger(index) ? sharedStrings[index] ?? '' : '';
-      } else if (type === 'inlineStr') {
-        // セル内文字列。<is> 直下の <t> のみを対象とし、振り仮名（<rPh>）は除外する
-        const is = cellEl.getElementsByTagName('is')[0];
-        raw = is ? readTextElement(is) : '';
-      } else {
-        raw = cellEl.getElementsByTagName('v')[0]?.textContent ?? '';
+          if (type === "s") {
+            // 共有文字列（sharedStrings）への参照
+            const index = Number(
+              cellEl.getElementsByTagName("v")[0]?.textContent ?? "",
+            );
+            raw = Number.isInteger(index) ? (sharedStrings[index] ?? "") : "";
+          } else if (type === "inlineStr") {
+            // セル内文字列。<is> 直下の <t> のみを対象とし、振り仮名（<rPh>）は除外する
+            const is = cellEl.getElementsByTagName("is")[0];
+            raw = is ? readTextElement(is) : "";
+          } else {
+            raw = cellEl.getElementsByTagName("v")[0]?.textContent ?? "";
+          }
+
+          cells[columnIndex] = normalizeCellValue(raw);
+        },
+      );
+
+      // 末尾の空セルは落としておく
+      while (cells.length > 0 && (cells[cells.length - 1] ?? "") === "") {
+        cells.pop();
       }
-
-      cells[columnIndex] = normalizeCellValue(raw);
-    });
-
-    // 末尾の空セルは落としておく
-    while (cells.length > 0 && (cells[cells.length - 1] ?? '') === '') {
-      cells.pop();
-    }
-    rows[rowNumber - 1] = cells;
-  });
+      rows[rowNumber - 1] = cells;
+    },
+  );
 
   // 空行で抜けた部分を空配列で埋める
   for (let i = 0; i < rows.length; i += 1) {
@@ -447,30 +453,28 @@ const parseSheet = (xml: string, sharedStrings: string[]): string[][] => {
  */
 export const IMPORT_SHEET_RULES = {
   /** 要員情報画面：シート名にこの文字列が「含まれていれば」要員情報 */
-  personnel: '全員情報',
+  personnel: "全員情報",
   /** プロジェクト管理画面：シート名がこの文字列と「一致すれば」プロジェクト管理 */
-  project: 'マスタ',
+  project: "マスタ",
   /** 休日設置画面：シート名がこの文字列と「一致すれば」休日（大文字小文字は無視） */
-  holiday: 'holiday',
+  holiday: "holiday",
 } as const;
 
 /** シート名の正規化（前後空白除去・全角スペース除去） */
 const normalizeSheetName = (name: string): string =>
-  (name ?? '').replace(/\u3000/g, ' ').trim();
+  (name ?? "").replace(/\u3000/g, " ").trim();
 
 /** シート名からテンプレート種別を判定する */
 export const detectTemplateBySheetName = (
   sheetName: string,
 ): ImportTemplateKind => {
   const name = normalizeSheetName(sheetName);
-  if (!name) return 'unknown';
-  if (name.includes(IMPORT_SHEET_RULES.personnel)) return 'personnel';
-  if (name === IMPORT_SHEET_RULES.project) return 'project';
-  if (
-    normalizeKey(name) === normalizeKey(IMPORT_SHEET_RULES.holiday)
-  )
-    return 'holiday';
-  return 'unknown';
+  if (!name) return "unknown";
+  if (name.includes(IMPORT_SHEET_RULES.personnel)) return "personnel";
+  if (name === IMPORT_SHEET_RULES.project) return "project";
+  if (normalizeKey(name) === normalizeKey(IMPORT_SHEET_RULES.holiday))
+    return "holiday";
+  return "unknown";
 };
 
 /** ワークブック内の1シート分の情報 */
@@ -496,19 +500,19 @@ const listSheets = (
 
   try {
     const doc = parseXml(workbookXml);
-    const sheets = Array.from(doc.getElementsByTagName('sheet'));
+    const sheets = Array.from(doc.getElementsByTagName("sheet"));
 
     // r:id → ターゲット（worksheets/sheetN.xml）の対応表
     const relTargets = new Map<string, string>();
     if (relsXml) {
       const relsDoc = parseXml(relsXml);
-      Array.from(relsDoc.getElementsByTagName('Relationship')).forEach(
+      Array.from(relsDoc.getElementsByTagName("Relationship")).forEach(
         (rel) => {
-          const id = rel.getAttribute('Id') ?? '';
-          const target = rel.getAttribute('Target') ?? '';
+          const id = rel.getAttribute("Id") ?? "";
+          const target = rel.getAttribute("Target") ?? "";
           if (!id || !target) return;
           // "worksheets/sheet1.xml" 形式（先頭 / 付きの場合も考慮）
-          const normalized = target.replace(/^\/?xl\//, '').replace(/^\//, '');
+          const normalized = target.replace(/^\/?xl\//, "").replace(/^\//, "");
           relTargets.set(id, `xl/${normalized}`);
         },
       );
@@ -516,11 +520,11 @@ const listSheets = (
 
     return sheets
       .map((sheet, index) => {
-        const name = sheet.getAttribute('name') ?? '';
+        const name = sheet.getAttribute("name") ?? "";
         // r: プレフィックスは環境により異なるため、ローカル名 e:id を拾う
-        let relId = '';
+        let relId = "";
         for (const attr of Array.from(sheet.attributes)) {
-          if (attr.localName === 'id' || attr.name === 'r:id') {
+          if (attr.localName === "id" || attr.name === "r:id") {
             relId = attr.value;
             break;
           }
@@ -529,7 +533,7 @@ const listSheets = (
           relTargets.get(relId) ?? `xl/worksheets/sheet${index + 1}.xml`;
         return { name, entryName };
       })
-      .filter((s) => s.name !== '');
+      .filter((s) => s.name !== "");
   } catch {
     return [];
   }
@@ -545,16 +549,16 @@ const listSheets = (
  */
 const readXlsx = async (
   buffer: ArrayBuffer,
-  expected?: Exclude<ImportTemplateKind, 'unknown'>,
+  expected?: Exclude<ImportTemplateKind, "unknown">,
 ): Promise<{ matrix: string[][]; source: string; sheetName: string }> => {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
   const entries = listZipEntries(view);
 
-  const sharedEntry = entries.find((e) => e.name === 'xl/sharedStrings.xml');
-  const workbookEntry = entries.find((e) => e.name === 'xl/workbook.xml');
+  const sharedEntry = entries.find((e) => e.name === "xl/sharedStrings.xml");
+  const workbookEntry = entries.find((e) => e.name === "xl/workbook.xml");
   const relsEntry = entries.find(
-    (e) => e.name === 'xl/_rels/workbook.xml.rels',
+    (e) => e.name === "xl/_rels/workbook.xml.rels",
   );
 
   const [sharedXml, workbookXml, relsXml] = await Promise.all([
@@ -574,11 +578,9 @@ const readXlsx = async (
   // 読むシートを決める（expected が指定されていればシート名で判定する）
   let target: SheetInfo | undefined;
   if (expected) {
-    target = sheets.find(
-      (s) => detectTemplateBySheetName(s.name) === expected,
-    );
+    target = sheets.find((s) => detectTemplateBySheetName(s.name) === expected);
     if (!target) {
-      throw new Error('この画面の一括読み込み用テンプレートではありません。');
+      throw new Error("この画面の一括読み込み用テンプレートではありません。");
     }
   } else {
     target = sheets[0];
@@ -592,21 +594,21 @@ const readXlsx = async (
     : undefined;
   const fallbackEntry =
     sheetEntry ??
-    entries.find((e) => e.name === 'xl/worksheets/sheet1.xml') ??
+    entries.find((e) => e.name === "xl/worksheets/sheet1.xml") ??
     entries.find((e) => /^xl\/worksheets\/[^/]+\.xml$/i.test(e.name));
 
   if (!fallbackEntry) {
-    throw new Error('Excel にシートが見つかりませんでした。');
+    throw new Error("Excel にシートが見つかりませんでした。");
   }
 
   const sheetXml = await readZipEntryText(bytes, view, fallbackEntry);
   const matrix = parseSheet(sheetXml, parseSharedStrings(sharedXml));
-  const sheetName = target?.name ?? '';
+  const sheetName = target?.name ?? "";
 
   return {
     matrix,
     sheetName,
-    source: sheetName ? `Excel(.xlsx) / シート：${sheetName}` : 'Excel(.xlsx)',
+    source: sheetName ? `Excel(.xlsx) / シート：${sheetName}` : "Excel(.xlsx)",
   };
 };
 
@@ -616,7 +618,7 @@ const readXlsx = async (
 
 /** 行列から固定テンプレートのセル値を取り出す */
 const cellAt = (row: string[] | undefined, columnIndex: number): string =>
-  (row?.[columnIndex] ?? '').trim();
+  (row?.[columnIndex] ?? "").trim();
 
 /**
  * 行列を検証して社員情報の一覧を作る（固定テンプレート）。
@@ -654,18 +656,12 @@ const buildRows = (
 
     // B 列が「人員」で始まる行は終端マーカーとみなし、それ以降は読み込まない
     // （「人員」「人員合计」「人員 小計」など表記ゆれも含めて停止する）
-    if (employeeNo.startsWith('人員')) {
+    if (employeeNo.startsWith("人員")) {
       break;
     }
 
     // 完全な空行はスキップする（テンプレート下部の余白行など）
-    if (
-      !employeeNo &&
-      !name &&
-      !role &&
-      !departmentAlias &&
-      !workLocation
-    ) {
+    if (!employeeNo && !name && !role && !departmentAlias && !workLocation) {
       continue;
     }
 
@@ -673,17 +669,17 @@ const buildRows = (
     // すべての不備を警告に積む（ユーザーが 1 回の確認ダイアログで全部直せるようにする）。
     const missing: string[] = [];
     if (!employeeNo) {
-      missing.push('B 列（社員番号）');
+      missing.push("B 列（社員番号）");
     }
     if (!name) {
-      missing.push('C 列（氏名）');
+      missing.push("C 列（氏名）");
     }
     // 所属部門・労働関係所属地は必須（空欄は取り込まない）
     if (!departmentAlias) {
-      missing.push('E 列（所属部門）');
+      missing.push("E 列（所属部門）");
     }
     if (!workLocation) {
-      missing.push('N 列（労働関係所属地）');
+      missing.push("N 列（労働関係所属地）");
     }
 
     if (missing.length > 0) {
@@ -692,8 +688,8 @@ const buildRows = (
       //       位置＝次に取り込む行の番号（＝現在の取込対象件数 + 1）を使う。
       //       Excel の行番号は空行などでずれ、ユーザーが見ている表と一致しない。
       warnings.push(
-        `${rows.length + 1}行目：${missing.join('・')}が空のため取り込みませんでした${
-          employeeNo ? `（社員番号 ${employeeNo}）` : ''
+        `${rows.length + 1}行目：${missing.join("・")}が空のため取り込みませんでした${
+          employeeNo ? `（社員番号 ${employeeNo}）` : ""
         }`,
       );
       continue;
@@ -709,7 +705,7 @@ const buildRows = (
     rows.push({
       employeeNo,
       name,
-      department: '',
+      department: "",
       departmentAlias,
       workLocation,
       role,
@@ -735,11 +731,11 @@ const buildRows = (
  */
 export const readSpreadsheetFile = async (
   file: File,
-  expected?: Exclude<ImportTemplateKind, 'unknown'>,
+  expected?: Exclude<ImportTemplateKind, "unknown">,
 ): Promise<{ matrix: string[][]; source: string }> => {
   const fileName = file.name.toLowerCase();
 
-  if (fileName.endsWith('.xlsx') || fileName.endsWith('.xlsm')) {
+  if (fileName.endsWith(".xlsx") || fileName.endsWith(".xlsm")) {
     const { matrix, source } = await readXlsx(
       await file.arrayBuffer(),
       expected,
@@ -747,14 +743,14 @@ export const readSpreadsheetFile = async (
     return { matrix, source };
   }
 
-  if (fileName.endsWith('.xls')) {
+  if (fileName.endsWith(".xls")) {
     throw new Error(
-      '.xls（旧形式）は未対応です。Excel で「.xlsx」または「CSV UTF-8」として保存し直してください。',
+      ".xls（旧形式）は未対応です。Excel で「.xlsx」または「CSV UTF-8」として保存し直してください。",
     );
   }
 
   // CSV / タブ区切りテキスト（シートの概念が無いため従来どおり）
-  return { matrix: parseDelimitedText(await file.text()), source: 'CSV' };
+  return { matrix: parseDelimitedText(await file.text()), source: "CSV" };
 };
 
 /**
@@ -767,7 +763,7 @@ export const parsePersonnelFile = async (
   file: File,
 ): Promise<PersonnelImportResult> => {
   // NOTE: シート名で対象シートを選ぶため、テンプレート検証は readXlsx 内で行う。
-  const { matrix, source } = await readSpreadsheetFile(file, 'personnel');
+  const { matrix, source } = await readSpreadsheetFile(file, "personnel");
   return buildRows(matrix, source);
 };
 
@@ -778,11 +774,21 @@ export const parsePersonnelFile = async (
 /** 取り込み時の桁数チェックで使う上限（画面の入力欄と同じ値） */
 export const PERSONNEL_IMPORT_LIMITS = {
   /** 社員番号：5 桁以内の半角数字 */
-  employeeNo: { max: 5, label: '社員番号', pattern: /^[0-9]{1,5}$/, rule: '5桁以内の半角数字' },
+  employeeNo: {
+    max: 5,
+    label: "社員番号",
+    pattern: /^[0-9]{1,5}$/,
+    rule: "5桁以内の半角数字",
+  },
   /** 役割：6 桁以内（空欄可）の半角英数字 */
-  role: { max: 6, label: '役割', pattern: /^[a-zA-Z0-9]{1,6}$/, rule: '6桁以内の半角英数字' },
+  role: {
+    max: 6,
+    label: "役割",
+    pattern: /^[a-zA-Z0-9]{1,6}$/,
+    rule: "6桁以内の半角英数字",
+  },
   /** 名前：20 文字以内 */
-  name: { max: 20, label: '名前', pattern: null, rule: '20文字以内' },
+  name: { max: 20, label: "名前", pattern: null, rule: "20文字以内" },
 } as const;
 
 /**
@@ -807,11 +813,13 @@ export const validatePersonnelImportRows = (
       rule: string;
     },
   ) => {
-    if (value === '') return;
-    const ok = spec.pattern ? spec.pattern.test(value) : value.length <= spec.max;
+    if (value === "") return;
+    const ok = spec.pattern
+      ? spec.pattern.test(value)
+      : value.length <= spec.max;
     if (!ok) {
       problems.push(
-        `${row.line ? `${row.line}行目：` : ''}${spec.label}「${value}」が${spec.rule}ではありません`,
+        `${row.line ? `${row.line}行目：` : ""}${spec.label}「${value}」が${spec.rule}ではありません`,
       );
     }
   };

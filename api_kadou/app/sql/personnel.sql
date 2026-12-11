@@ -25,12 +25,12 @@ from (
         partition by employee_no
         order by idou_flag desc, (idoubi is null) asc, idoubi desc, department_id
       ) as rn
-    from kadou_t4.jn_personnel_master
+    from jn_personnel_master
     where year_id = :year_id
   ) t
   where t.rn = 1
 ) as emp
-inner join kadou_t4.jn_department_master as jn_department
+inner join jn_department_master as jn_department
         on emp.department_id = jn_department.department_id
        and emp.year_id       = jn_department.year_id
 where jn_department.year_id = :year_id
