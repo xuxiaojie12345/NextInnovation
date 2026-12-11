@@ -247,7 +247,11 @@ export interface WorkStatusProps {
    * 受け付けない（取得前の空データを編集して、取得結果で上書きされるのを防ぐ）。
    */
   loading?: boolean;
-  onSave: (payload: WorkStatusPayload) => void;
+  /**
+   * 保存処理。Promise を返した場合は「保存」ボタンに読み込み中の表示を出す
+   * （バックエンド保存が完了するまで）。
+   */
+  onSave: (payload: WorkStatusPayload) => void | Promise<void>;
   onDirtyChange: (dirty: boolean) => void;
   registerSaveHandler: (fn: (() => void) | null) => void;
 }

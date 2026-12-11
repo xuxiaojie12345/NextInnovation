@@ -502,7 +502,7 @@ function App() {
           },
         },
       }));
-      void kadouRepository
+      return kadouRepository
         .saveWorkStatus(
           selectedYear,
           payload,

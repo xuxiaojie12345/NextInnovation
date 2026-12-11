@@ -679,6 +679,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   // ※初期値は false（＝非活性）。初期表示は「保存済みデータそのもの」なので
   //   未保存の変更は無く、初回描画から「保存」ボタンを活性にしない。
   const [dirty, setDirty] = useState(false);
+  // 保存中か（「保存」ボタンに読み込み中の表示を出す）
+  const [saving, setSaving] = useState(false);
 
   // ---- 表示行（要員マスタとは別。行追加・行削除はこの並びだけを変える）----
   // employeeNo が空の行は「社員番号未入力」の空行。
@@ -1506,7 +1508,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       })
       .filter((b) => b.rows.length > 0);
 
-    onSave({
+    const saveResult = onSave({
       // 行は「社員番号・所属・有効期間」を持つ（年途中の部門異動は2行）
       rows: draftRows.map((r) => ({
         ...r,
@@ -1545,6 +1547,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         })
         .filter((lp): lp is NonNullable<typeof lp> => lp !== null),
     });
+    // 保存中は「保存」ボタンに読み込み中の表示を出す（親が Promise を返した場合）
+    if (saveResult instanceof Promise) {
+      setSaving(true);
+      saveResult
+        // エラー時のメッセージ表示は親が行う
+        .catch(() => undefined)
+        .finally(() => setSaving(false));
+    }
     // 保存したセルの版を +1 しておく（再取得が完了するまでの楽観ロック用）
     if (changed.length > 0) {
       const nextVersions: VersionMap = { ...versionsRef.current };
@@ -3927,10 +3937,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           </Button>
           {dirty && <Tag color="orange">未保存の変更あり</Tag>}
           <Button
-            type={dirty ? "primary" : "default"}
+            type={dirty || saving ? "primary" : "default"}
             icon={<SaveOutlined />}
+            loading={saving}
             onClick={handleSave}
-            disabled={!dirty || pastYear || loading}
+            disabled={pastYear || loading || (!dirty && !saving)}
           >
             保存
           </Button>
