@@ -99,8 +99,8 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
             rules={[
               { required: true, message: "ユーザーIDを入力してください。" },
               {
-                pattern: /^\d+$/,
-                message: "ユーザーIDは数字のみで入力してください。",
+                pattern: /^[A-Za-z0-9]+$/,
+                message: "ユーザーIDは英数字のみで入力してください。",
               },
               { max: 5, message: "ユーザーIDは5桁以内で入力してください。" },
             ]}
@@ -145,7 +145,7 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
         </Form>
 
         {/* テスト用アカウント（モックのため画面上に案内する） */}
-        <div className="login-hint">
+        {/* <div className="login-hint">
           <Text type="secondary">
             テスト用アカウント（パスワードはすべて <code>pass1234</code>）
           </Text>
@@ -166,7 +166,7 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
           <Paragraph type="secondary" className="login-hint-note">
             ※部長はログイン直後に自部門のデータを表示します。他の部門も選んで閲覧できます（権限ではなく表示の既定値）。
           </Paragraph>
-        </div>
+        </div> */}
       </Card>
     </div>
   );
