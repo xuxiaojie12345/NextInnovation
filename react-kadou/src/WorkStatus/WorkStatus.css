@@ -185,6 +185,34 @@
   cursor: not-allowed;
 }
 
+/* 漏斗 + ✕ の重ね表示（Excel の「フィルターをクリア」風） */
+.ws-excel-filter-clear-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  font-size: 13px;
+}
+
+.ws-excel-filter-clear-x {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  font-size: 9px;
+  color: #ff4d4f;
+  background: inherit;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+/* 無効時は ✕ もグレーにする（有効時のみ赤） */
+.ws-excel-filter-clear:disabled .ws-excel-filter-clear-x {
+  color: #bfbfbf;
+}
+
 .ws-excel-filter-search-icon {
   font-size: 12px;
   opacity: 0.6;

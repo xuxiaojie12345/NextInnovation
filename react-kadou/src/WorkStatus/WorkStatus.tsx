@@ -30,6 +30,7 @@ import {
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
+  FilterOutlined,
   PlusOutlined,
   ReloadOutlined,
   SaveOutlined,
@@ -579,6 +580,10 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
           onClearFilter?.();
         }}
       >
+        <span className="ws-excel-filter-clear-icon">
+          <FilterOutlined />
+          <CloseOutlined className="ws-excel-filter-clear-x" />
+        </span>
         「{columnTitle ?? ""}」からフィルターをクリア
       </button>
       <div className="ws-excel-filter-search">
@@ -797,6 +802,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   >(null);
   // コピー時の方向（貼り付け方向もこれに従う）
   const blockCopyDirRef = useRef<"horizontal" | "vertical">("horizontal");
+  // コピー元の矩形サイズ（矩形コピー時の貼り付けに使う）
+  const blockCopyShapeRef = useRef<{ rows: number; cols: number }>({
+    rows: 1,
+    cols: 1,
+  });
   /**
    * 直近のコピー操作の種別。
    *  - "cells": 複数セル選択を Ctrl+C してブロックコピーした
@@ -2871,49 +2881,43 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
   /**
    * Ctrl+C: 選択中のセル内容をコピー順に記録する。
-   * - 単一セル / 連続した一行 / 連続した一列 のみコピー可能
-   * - 矩形（n行×m列, n,m>1）→ 一行または一列のみの警告
-   * - 不連続な選択（A1,B2,D8 のような飛び飛び）→ 複数選択範囲の警告
+   * 連続した矩形なら任意形状をコピー可能（行列数を覚えて貼り付け時に使う）。
+   * 不連続な選択（A1,B2,D8 のような飛び飛び）はエラー。
    */
   const handleBlockCopy = useCallback(() => {
+    // コピー失敗時は以前のコピー内容を破棄する（古い内容が誤って貼られるのを防ぐ）
+    const clearCopyState = () => {
+      setBlockClipboard(null);
+      blockCopyShapeRef.current = { rows: 1, cols: 1 };
+      clipboardKindRef.current = "text";
+    };
     if (selectedCells.size === 0) {
+      clearCopyState();
       message.warning(messageInfo("W_KADOU_050"));
       return;
     }
     const b = selectedBounds();
-    if (!b) return;
+    if (!b) {
+      clearCopyState();
+      return;
+    }
     const rows = b.r1 - b.r0 + 1;
     const cols = b.c1 - b.c0 + 1;
     // 選択したセル数が外接矩形の面積と一致しない = 不連続（飛び飛び）選択
     if (selectedCells.size !== rows * cols) {
+      clearCopyState();
       message.warning(messageInfo("E_KADOU_131"));
       return;
     }
-    if (rows > 1 && cols > 1) {
-      message.warning(messageInfo("E_KADOU_130"));
-      return;
-    }
+    // 1行/1列は方向を持たせる（従来どおりの貼り付け挙動）
     const dir: "horizontal" | "vertical" = cols > 1 ? "horizontal" : "vertical";
+    // 行優先（上→下、左→右）で全セルを集める
     const items: { projectId: string | null; unpaid: boolean }[] = [];
-    if (dir === "horizontal") {
+    for (let r = b.r0; r <= b.r1; r += 1) {
+      const row = visiblePersonnel[r];
+      const employeeNo = row ? employeeNoByRowKey.get(row.key) : undefined;
       for (let c = b.c0; c <= b.c1; c += 1) {
         const weekKey = weeks[c]?.key;
-        const rowKey = visiblePersonnel[b.r0]?.key;
-        const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
-        const pid =
-          employeeNo && weekKey
-            ? (assignment[employeeNo]?.[weekKey] ?? null)
-            : null;
-        items.push({
-          projectId: pid,
-          unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey),
-        });
-      }
-    } else {
-      for (let r = b.r0; r <= b.r1; r += 1) {
-        const rowKey = visiblePersonnel[r]?.key;
-        const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
-        const weekKey = weeks[b.c0]?.key;
         const pid =
           employeeNo && weekKey
             ? (assignment[employeeNo]?.[weekKey] ?? null)
@@ -2925,6 +2929,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }
     }
     blockCopyDirRef.current = dir;
+    blockCopyShapeRef.current = { rows, cols };
     setBlockClipboard(items);
     message.info(
       messageInfo("I_KADOU_028", [messageInfo("I_KADOU_037", [items.length])]),
@@ -3013,12 +3018,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     const selRows = b.r1 - b.r0 + 1;
     const selCols = b.c1 - b.c0 + 1;
     const isContiguous = selectedCells.size === selRows * selCols;
+    // コピー元の矩形サイズ
+    const src = blockCopyShapeRef.current;
+    // 1 セル以外は矩形コピーと同じ扱い（1 行/1 列も同じ規則で貼る）
+    const isRectCopy = src.rows * src.cols > 1;
 
     if (!isContiguous) {
-      // 不連続・不規則な選択: 各選択セルを「貼り付け開始点」として、
-      // コピーした方向へコピー長ぶん展開する（Excel の貼り付けと同じ）。
-      //  ・コピー元が 1 セルなら、各選択セル 1 つだけ貼る
-      //  ・範囲が重なる場合は後から書いた方が優先（上書き）
+      // 不連続・不規則な選択: 各選択セルを「貼り付け開始点」として展開する
       const ordered = [...selectedCells]
         .map((key) => {
           const { rowKey, weekKey } = parseCellKey(key);
@@ -3029,15 +3035,41 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           };
         })
         .sort((x, y) => x.r - y.r || x.c - y.c);
-      ordered.forEach((cell) => {
-        for (let i = 0; i < items.length; i += 1) {
-          if (dir === "horizontal") {
-            pasteOne(cell.r, cell.c + i, items[i]);
-          } else {
-            pasteOne(cell.r + i, cell.c, items[i]);
+      if (isRectCopy) {
+        // 矩形コピー: 各選択セルを左上として矩形サイズぶん貼る
+        ordered.forEach((cell) => {
+          for (let dr = 0; dr < src.rows; dr += 1) {
+            for (let dc = 0; dc < src.cols; dc += 1) {
+              pasteOne(cell.r + dr, cell.c + dc, items[dr * src.cols + dc]);
+            }
           }
+        });
+      } else {
+        ordered.forEach((cell) => {
+          for (let i = 0; i < items.length; i += 1) {
+            if (dir === "horizontal") {
+              pasteOne(cell.r, cell.c + i, items[i]);
+            } else {
+              pasteOne(cell.r + i, cell.c, items[i]);
+            }
+          }
+        });
+      }
+    } else if (isRectCopy) {
+      // 矩形コピー: 目標が源の整数倍（縦横とも）なら平铺、それ以外は源サイズのみ
+      // （目標が源より小さい次元は、源全体を貼るため拡張する）
+      const canFill = (srcLen: number, dstLen: number) =>
+        dstLen >= srcLen ? dstLen % srcLen === 0 : true;
+      const fillable = canFill(src.rows, selRows) && canFill(src.cols, selCols);
+      const spanRows = fillable ? Math.max(src.rows, selRows) : src.rows;
+      const spanCols = fillable ? Math.max(src.cols, selCols) : src.cols;
+      for (let r = 0; r < spanRows; r += 1) {
+        for (let c = 0; c < spanCols; c += 1) {
+          const sr = r % src.rows;
+          const sc = c % src.cols;
+          pasteOne(b.r0 + r, b.c0 + c, items[sr * src.cols + sc]);
         }
-      });
+      }
     } else if (dir === "horizontal") {
       // 横向きコピー: 選択範囲の各行ごとに、右方向へ展開する
       //  コピー元が 1 セルのときだけ、選択範囲いっぱいに繰り返し貼る（Excel と同じ）
