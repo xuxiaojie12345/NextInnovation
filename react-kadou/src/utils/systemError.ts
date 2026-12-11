@@ -1,14 +1,14 @@
-import { ApiError, isApiError } from './ApiError';
+import { ApiError, isApiError } from "./ApiError";
 
 const SYSTEM_KINDS: ReadonlySet<string> = new Set([
-  'server',
-  'maintenance',
-  'timeout',
-  'offline',
-  'network',
+  "server",
+  "maintenance",
+  "timeout",
+  "offline",
+  "network",
 ]);
 
-export const SYSTEM_ERROR_EVENT = 'app:system-error';
+export const SYSTEM_ERROR_EVENT = "app:system-error";
 const DEDUP_WINDOW_MS = 5000;
 let lastNotifiedAt = -1;
 
@@ -34,7 +34,9 @@ export function getSystemErrorDetail(e: unknown): SystemErrorDetail | null {
   return {
     code: api.code,
     status: api.status,
-    message: api.message || 'サーバーエラーが発生しました。しばらく経ってから再度お試しください。',
+    message:
+      api.message ||
+      "サーバーエラーが発生しました。しばらく経ってから再度お試しください。",
   };
 }
 
@@ -47,11 +49,14 @@ export function getSystemErrorDetail(e: unknown): SystemErrorDetail | null {
 export function notifySystemError(e: unknown): boolean {
   if (!isSystemError(e)) return false;
   const now = Date.now();
-  if (lastNotifiedAt !== -1 && now - lastNotifiedAt < DEDUP_WINDOW_MS) return true;
+  if (lastNotifiedAt !== -1 && now - lastNotifiedAt < DEDUP_WINDOW_MS)
+    return true;
   lastNotifiedAt = now;
   const detail = getSystemErrorDetail(e);
   window.dispatchEvent(
-    new CustomEvent<SystemErrorDetail>(SYSTEM_ERROR_EVENT, { detail: detail ?? undefined }),
+    new CustomEvent<SystemErrorDetail>(SYSTEM_ERROR_EVENT, {
+      detail: detail ?? undefined,
+    }),
   );
   return true;
 }

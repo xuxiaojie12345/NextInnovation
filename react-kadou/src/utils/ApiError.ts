@@ -4,31 +4,31 @@
  * エラー契約に沿って、フロントで扱うエラーの種別を表現する。
  */
 export type ApiErrorKind =
-  | 'auth'
-  | 'forbidden'
-  | 'notFound'
-  | 'validation'
-  | 'conflict'
-  | 'business'
-  | 'rateLimit'
-  | 'server'
-  | 'maintenance'
-  | 'timeout'
-  | 'offline'
-  | 'network'
-  | 'badResponse'
-  | 'canceled';
+  | "auth"
+  | "forbidden"
+  | "notFound"
+  | "validation"
+  | "conflict"
+  | "business"
+  | "rateLimit"
+  | "server"
+  | "maintenance"
+  | "timeout"
+  | "offline"
+  | "network"
+  | "badResponse"
+  | "canceled";
 
 /** HTTP ステータスとエラー種別の対応（設計案 2.2 に準拠） */
 const KIND_FROM_STATUS: Record<number, ApiErrorKind> = {
-  400: 'business',
-  401: 'auth',
-  403: 'forbidden',
-  404: 'notFound',
-  409: 'conflict',
-  422: 'validation',
-  429: 'rateLimit',
-  503: 'maintenance',
+  400: "business",
+  401: "auth",
+  403: "forbidden",
+  404: "notFound",
+  409: "conflict",
+  422: "validation",
+  429: "rateLimit",
+  503: "maintenance",
 };
 
 /**
@@ -68,7 +68,7 @@ export class ApiError extends Error {
     detail?: unknown;
   }) {
     super(opts.message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
     this.kind = opts.kind;
     this.status = opts.status;
     this.code = opts.code;
@@ -85,5 +85,4 @@ export const isApiError = (e: unknown): e is ApiError => e instanceof ApiError;
 
 /** HTTP ステータスに対応するエラー種別を返す（未定義は 500系なら server / それ以外 business） */
 export const kindFromStatus = (status: number): ApiErrorKind =>
-  KIND_FROM_STATUS[status] ??
-  (status >= 500 ? 'server' : 'business');
+  KIND_FROM_STATUS[status] ?? (status >= 500 ? "server" : "business");

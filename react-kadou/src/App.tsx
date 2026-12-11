@@ -1,40 +1,46 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { message } from 'antd';
-import AppMenu from './Menu/Menu';
-import type { MenuKey } from './Menu/Menu';
-import Login from './Login/Login';
-import HolidaySettingsScreen from './Holiday/HolidaySettingsScreen';
-import DepartmentManagementScreen from './Department/DepartmentManagementScreen';
-import PersonnelInfoScreen from './Personnel/PersonnelInfoScreen';
-import ProjectManagementScreen from './Project/ProjectManagementScreen';
-import JinanWorkRateScreen from './Statistics/JinanWorkRateScreen';
-import WorkStatus from './WorkStatus/WorkStatus';
-import YearSelectScreen from './YearSelect/YearSelectScreen';
-import UserManagementScreen from './User/UserManagementScreen';
-import UnsavedChangesModal from './components/UnsavedChangesModal';
-import { Department, Personnel, Project } from './WorkStatus/types';
-import type { PersonnelImportRow } from './Personnel/personnelImport';
-import { AuthUser, MOCK_USERS, defaultDepartmentsOf } from './data/mockUsers';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { message } from "antd";
+import AppMenu from "./Menu/Menu";
+import type { MenuKey } from "./Menu/Menu";
+import Login from "./Login/Login";
+import HolidaySettingsScreen from "./Holiday/HolidaySettingsScreen";
+import DepartmentManagementScreen from "./Department/DepartmentManagementScreen";
+import PersonnelInfoScreen from "./Personnel/PersonnelInfoScreen";
+import ProjectManagementScreen from "./Project/ProjectManagementScreen";
+import JinanWorkRateScreen from "./Statistics/JinanWorkRateScreen";
+import WorkStatus from "./WorkStatus/WorkStatus";
+import YearSelectScreen from "./YearSelect/YearSelectScreen";
+import UserManagementScreen from "./User/UserManagementScreen";
+import UnsavedChangesModal from "./components/UnsavedChangesModal";
+import { Department, Personnel, Project } from "./WorkStatus/types";
+import type { PersonnelImportRow } from "./Personnel/personnelImport";
+import { AuthUser, MOCK_USERS, defaultDepartmentsOf } from "./data/mockUsers";
 import {
   departmentNameOf,
   resolveDepartmentIdByName,
-} from './data/departmentUtils';
+} from "./data/departmentUtils";
 import {
   countDepartmentReferences,
   departmentDeleteBlockMessage,
   departmentExists,
   hasMissingDepartment,
   nextDepartmentId,
-} from './data/departmentRules';
+} from "./data/departmentRules";
 import {
   AVAILABLE_YEARS,
   Holiday,
   YearStore,
   currentYear,
   getYearSummary,
-} from './data/yearStore';
-import { WorkStatusPayload, kadouRepository } from './data/kadouRepository';
-import './App.css';
+} from "./data/yearStore";
+import { WorkStatusPayload, kadouRepository } from "./data/kadouRepository";
+import "./App.css";
 
 /** アプリが保持する年度（選択範囲 + 当年。当年が範囲外でも動くようにする） */
 const INITIAL_YEARS: number[] = AVAILABLE_YEARS.includes(currentYear())
@@ -42,10 +48,7 @@ const INITIAL_YEARS: number[] = AVAILABLE_YEARS.includes(currentYear())
   : [...AVAILABLE_YEARS, currentYear()];
 
 /** 年度切替 / ログアウト の保留アクション（未保存確認ダイアログ用） */
-type PendingAction =
-  | { type: 'year'; year: number }
-  | { type: 'logout' }
-  | null;
+type PendingAction = { type: "year"; year: number } | { type: "logout" } | null;
 
 function App() {
   // ログインユーザー一覧（ユーザー管理画面で編集する。年度に依存しない）
@@ -59,7 +62,7 @@ function App() {
     kadouRepository.snapshot(INITIAL_YEARS),
   );
   // 表示中の画面
-  const [activeView, setActiveView] = useState<MenuKey>('work-status');
+  const [activeView, setActiveView] = useState<MenuKey>("work-status");
   // 要員稼動管理に未保存の変更があるか
   const [dirty, setDirty] = useState(false);
   // 未保存確認ダイアログで保留中の操作
@@ -67,7 +70,7 @@ function App() {
   // 要員稼動管理の「保存」処理（WorkStatus から登録される）
   const saveHandlerRef = useRef<(() => void) | null>(null);
   // 「部門マスタに無い」注意を年度ごとに 1 回だけ出すためのキー
-  const warnedDeptRef = useRef('');
+  const warnedDeptRef = useRef("");
 
   const currentUser = useMemo(
     () => users.find((u) => u.userId === currentUserId) ?? null,
@@ -90,16 +93,28 @@ function App() {
 
   /** ログイン（年度は当年に戻す） */
   const handleLogin = useCallback((user: AuthUser) => {
+    // 后端返回的真实用户，先补进 users，否则 currentUser 找不到这个人
+    setUsers((prev) =>
+      prev.some((u) => u.userId === user.userId)
+        ? prev.map((u) => (u.userId === user.userId ? user : u))
+        : [...prev, user],
+    );
     setCurrentUserId(user.userId);
     setSelectedYear(currentYear());
-    setActiveView('work-status');
+    setActiveView("work-status");
     setDirty(false);
   }, []);
+  // const handleLogin = useCallback((user: AuthUser) => {
+  //   setCurrentUserId(user.userId);
+  //   setSelectedYear(currentYear());
+  //   setActiveView('work-status');
+  //   setDirty(false);
+  // }, []);
 
   /** 実際のログアウト処理（年度は保持する） */
   const doLogout = useCallback(() => {
     setCurrentUserId(null);
-    setActiveView('work-status');
+    setActiveView("work-status");
     setDirty(false);
     setPendingAction(null);
   }, []);
@@ -107,7 +122,7 @@ function App() {
   /** ログアウト（未保存があれば確認ダイアログを出す） */
   const requestLogout = useCallback(() => {
     if (dirty) {
-      setPendingAction({ type: 'logout' });
+      setPendingAction({ type: "logout" });
       return;
     }
     doLogout();
@@ -118,7 +133,7 @@ function App() {
   /** 実際の年度切替（切替後は要員稼動管理へ移動する） */
   const applyYearChange = useCallback((year: number) => {
     setSelectedYear(year);
-    setActiveView('work-status');
+    setActiveView("work-status");
     setDirty(false);
     setPendingAction(null);
   }, []);
@@ -128,7 +143,7 @@ function App() {
     (year: number) => {
       if (year === selectedYear) return;
       if (dirty) {
-        setPendingAction({ type: 'year', year });
+        setPendingAction({ type: "year", year });
         return;
       }
       applyYearChange(year);
@@ -140,9 +155,9 @@ function App() {
   const handleSaveAndContinue = useCallback(() => {
     saveHandlerRef.current?.();
     const action = pendingAction;
-    if (action?.type === 'year') {
+    if (action?.type === "year") {
       applyYearChange(action.year);
-    } else if (action?.type === 'logout') {
+    } else if (action?.type === "logout") {
       doLogout();
     } else {
       setPendingAction(null);
@@ -153,12 +168,12 @@ function App() {
   const handleDiscardAndContinue = useCallback(() => {
     const action = pendingAction;
     setDirty(false);
-    if (action?.type === 'year') {
+    if (action?.type === "year") {
       // 年度が変わるので WorkStatus は作り直され、下書きは破棄される
       applyYearChange(action.year);
       return;
     }
-    if (action?.type === 'logout') {
+    if (action?.type === "logout") {
       doLogout();
       return;
     }
@@ -181,7 +196,7 @@ function App() {
 
   /** 部門マスタ：追加（部門IDは年度内で再利用しない） */
   const handleAddDepartment = useCallback(
-    (values: Pick<Department, 'name' | 'kind' | 'location'>) => {
+    (values: Pick<Department, "name" | "kind" | "location">) => {
       const current = stores[selectedYear];
       if (!current) return;
       const allocation = nextDepartmentId(current.departmentSeq ?? 0);
@@ -219,7 +234,7 @@ function App() {
     (row: Department): { ok: boolean; message?: string } => {
       const current = stores[selectedYear];
       if (!current) {
-        return { ok: false, message: '年度データがありません。' };
+        return { ok: false, message: "年度データがありません。" };
       }
 
       const references = countDepartmentReferences(row.departmentId, {
@@ -248,7 +263,7 @@ function App() {
   >(
     (action) => {
       const current = stores[selectedYear]?.projects ?? [];
-      const next = typeof action === 'function' ? action(current) : action;
+      const next = typeof action === "function" ? action(current) : action;
       updateStore({ projects: next });
     },
     [stores, selectedYear, updateStore],
@@ -260,7 +275,7 @@ function App() {
   >(
     (action) => {
       const current = stores[selectedYear]?.holidays ?? [];
-      const next = typeof action === 'function' ? action(current) : action;
+      const next = typeof action === "function" ? action(current) : action;
       updateStore({ holidays: next });
     },
     [stores, selectedYear, updateStore],
@@ -289,15 +304,13 @@ function App() {
       departmentId?: string;
     }) => {
       const current = stores[selectedYear]?.personnel ?? [];
-      const existing = current.find(
-        (p) => p.employeeNo === values.employeeNo,
-      );
+      const existing = current.find((p) => p.employeeNo === values.employeeNo);
 
       // 既存の社員番号 → 氏名・役割のみ更新する（所属は異動でのみ変更する）
       if (existing) {
         if (hasMissingDepartment(existing)) {
           message.error(
-            '所属が未設定のため保存できません。一括読み込みで所属を設定してください。',
+            "所属が未設定のため保存できません。一括読み込みで所属を設定してください。",
           );
           return;
         }
@@ -314,12 +327,12 @@ function App() {
       // 新規の社員番号 → 所属は必須
       const departmentId = values.departmentId;
       if (!departmentId) {
-        message.error('所属を選択してください。');
+        message.error("所属を選択してください。");
         return;
       }
       const departments = stores[selectedYear]?.departments ?? [];
       if (!departmentExists(departments, departmentId)) {
-        message.error('選択した所属は部門マスタに存在しません。');
+        message.error("選択した所属は部門マスタに存在しません。");
         return;
       }
 
@@ -423,7 +436,7 @@ function App() {
           // 取込ファイルの「所属」は部門名のため、部門IDへ解決する
           const departmentName = row.department.trim();
           const resolvedDepartmentId =
-            departmentName === ''
+            departmentName === ""
               ? null
               : resolveDepartmentIdByName(departments, departmentName);
           const index = indexByNo.get(row.employeeNo);
@@ -436,9 +449,9 @@ function App() {
               name: row.name,
               role: row.role || current.role,
               departmentId:
-                departmentName === ''
+                departmentName === ""
                   ? current.departmentId
-                  : resolvedDepartmentId ?? current.departmentId,
+                  : (resolvedDepartmentId ?? current.departmentId),
             };
             return;
           }
@@ -448,7 +461,7 @@ function App() {
           next.push({
             employeeNo: row.employeeNo,
             name: row.name,
-            role: row.role || '要員',
+            role: row.role || "要員",
             departmentId: resolvedDepartmentId,
           });
         });
@@ -534,20 +547,22 @@ function App() {
     message.warning(
       `${missing
         .map((id) => departmentNameOf(store.departments, id))
-        .join('・')} は ${selectedYear}年度の部門マスタに存在しないため、全部門を表示します。`,
+        .join(
+          "・",
+        )} は ${selectedYear}年度の部門マスタに存在しないため、全部門を表示します。`,
     );
   }, [currentUser, selectedYear, store.departments]);
 
   /** メニューキー → 画面の対応（メニューの並び順とは独立） */
   const views: Record<MenuKey, React.ReactNode> = {
-    'year-select': (
+    "year-select": (
       <YearSelectScreen
         selectedYear={selectedYear}
         onSelect={requestYearChange}
         summaries={yearSummaries}
       />
     ),
-    'work-status': (
+    "work-status": (
       <WorkStatus
         year={selectedYear}
         projects={store.projects}
@@ -561,7 +576,7 @@ function App() {
         registerSaveHandler={registerSaveHandler}
       />
     ),
-    'personnel-info': (
+    "personnel-info": (
       <PersonnelInfoScreen
         year={selectedYear}
         personnel={store.personnel}
@@ -572,7 +587,7 @@ function App() {
         hasWorkData={hasWorkDataForPersonnel}
       />
     ),
-    'department-manage': (
+    "department-manage": (
       <DepartmentManagementScreen
         year={selectedYear}
         departments={store.departments}
@@ -582,7 +597,7 @@ function App() {
         onDeleteDepartment={handleDeleteDepartment}
       />
     ),
-    'project-manage': (
+    "project-manage": (
       <ProjectManagementScreen
         year={selectedYear}
         projects={store.projects}
@@ -590,7 +605,7 @@ function App() {
         departments={store.departments}
       />
     ),
-    'jinan-work-rate': (
+    "jinan-work-rate": (
       <JinanWorkRateScreen
         year={selectedYear}
         departments={store.departments}
@@ -598,20 +613,20 @@ function App() {
         projects={store.projects}
       />
     ),
-    'holiday-settings': (
+    "holiday-settings": (
       <HolidaySettingsScreen
         year={selectedYear}
         holidays={store.holidays}
         setHolidays={setYearHolidays}
       />
     ),
-    'user-manage': (
+    "user-manage": (
       <UserManagementScreen
         users={users}
         setUsers={setUsers}
         currentUserId={currentUserId}
         departments={store.departments}
-        allowManage={currentUser?.role === 'admin'}
+        allowManage={currentUser?.role === "admin"}
       />
     ),
   };
@@ -628,7 +643,7 @@ function App() {
   }
 
   return (
-    <div className='app-shell'>
+    <div className="app-shell">
       {/* 共通メニュー（選択で画面を切り替える） */}
       <AppMenu
         activeKey={activeView}
@@ -645,14 +660,14 @@ function App() {
       />
 
       {/* 年度が変わったら全画面を作り直す（画面内の状態を確実に切り替えるため） */}
-      <div className='app-main' key={selectedYear}>
+      <div className="app-main" key={selectedYear}>
         {/* 全画面を常時マウントしておき、表示/非表示のみ切り替える
             （月移動・絞り込み・セル編集・入力中の値などの画面状態を保持するため） */}
         {(Object.keys(views) as MenuKey[]).map((key) => (
           <div
             key={key}
             className={
-              activeView === key ? 'app-view' : 'app-view app-view-hidden'
+              activeView === key ? "app-view" : "app-view app-view-hidden"
             }
           >
             {views[key]}
