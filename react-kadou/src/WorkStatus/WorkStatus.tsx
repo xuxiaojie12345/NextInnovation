@@ -474,9 +474,10 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
   /** 「空白」を候補に含めるか（未検索 or キーワードが「空白」に一致） */
   const blankVisible = !searching || "空白".includes(keyword.trim());
   /** 全選/確定の対象範囲（検索中は検索結果のみ、検索中は空白を含めない） */
-  const targetValues = blankVisible && !searching
-    ? [...searchedValues, BLANK_FILTER]
-    : searchedValues;
+  const targetValues =
+    blankVisible && !searching
+      ? [...searchedValues, BLANK_FILTER]
+      : searchedValues;
 
   /** 検索中の既定チェックを個別に外した値 */
   const [uncheckedInSearch, setUncheckedInSearch] = useState<Set<string>>(
@@ -609,7 +610,10 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
           </div>
         )}
         {filteredOptions.map((o) => (
-          <div key={o.value} className="ws-excel-filter-row ws-excel-filter-child">
+          <div
+            key={o.value}
+            className="ws-excel-filter-row ws-excel-filter-child"
+          >
             <Checkbox
               checked={isValueChecked(o.value)}
               onChange={(e) => toggleOne(o.value, e.target.checked)}
@@ -4165,7 +4169,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       {/* 凡例 */}
       <div className="ws-legend">
         <span className="legend-item">{LEAVE_PROJECT_LABEL}</span>
-        <span className="legend-item">未割当（ ）</span>
+        <span className="legend-item">未割当（ 空白 ）</span>
         <span
           className="legend-item ws-legend-unpaid"
           title="BUFFER（契約外・非計費）"
