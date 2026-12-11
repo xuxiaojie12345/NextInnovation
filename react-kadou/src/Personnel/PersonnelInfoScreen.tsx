@@ -101,17 +101,17 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         res.totalDeptAll !== 0 &&
         (res.totalDeptTJ !== 0 || res.totalPartner !== 0)
       ) {
-        message = `現在の登録要員数：${res.totalDeptAll} 名 （内`;
+        message = `現在の登録要員数：${res.totalDeptAll} 名（内`;
       } else {
         message = `現在の登録要員数：${res.totalDeptAll} 名`;
       }
 
       if (res.totalDeptTJ !== 0 && res.totalPartner === 0) {
-        message = `${message} 天津要員：${res.totalDeptTJ} 名）`;
+        message = `${message}  天津要員：${res.totalDeptTJ} 名）`;
       } else if (res.totalDeptTJ === 0 && res.totalPartner !== 0) {
-        message = `${message} 協力社員：${res.totalPartner}名）`;
+        message = `${message}  協力社員：${res.totalPartner} 名）`;
       } else if (res.totalDeptTJ !== 0 && res.totalPartner !== 0) {
-        message = `${message} 天津要員：${res.totalDeptTJ} 名 協力社員：${res.totalPartner}名）`;
+        message = `${message}  天津要員：${res.totalDeptTJ} 名　協力社員：${res.totalPartner} 名）`;
       }
       setCountMessage(message);
     } catch (e) {
