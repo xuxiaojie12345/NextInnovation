@@ -604,7 +604,7 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
               checked={allChecked}
               onChange={(e) => toggleAll(e.target.checked)}
             >
-              (全選)
+              すべて選択
             </Checkbox>
           </div>
         )}
@@ -654,7 +654,7 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
           確定
         </Button>
         <Button size="small" onClick={onCancel}>
-          取消
+          キャンセル
         </Button>
       </div>
     </div>
@@ -2259,12 +2259,30 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
    */
   const dragAnchorRef = useRef<string | null>(null);
   /**
-   * Shift 選択のベース（Shift を押す直前の選択）。
+   * Shift 選択のベース（Ctrl で追加選択した「散選セル」の集合）。
    * Excel と同じく、Shift+クリック / Shift+ドラッグは
    *   「このベース ∪ 矩形(アンカー → 現在セル)」を毎回作り直す（累積しない）。
-   * null の間は「Shift 操作の 1 回目（ベース未確定）」を表す。
+   *
+   * 重要: 通常の矩形選択（拖選）で作られた矩形は Base に含めない。
+   *   Shift は「アンカー → 現在セル」の矩形に完全に置き換える（Excel と同じ）。
+   *   前回の矩形が残ってしまうと、あたかも結束セルがアンカーになったように見える。
    */
   const shiftBaseRef = useRef<Set<string> | null>(null);
+  /**
+   * Ctrl で追加選択した散選セル。「矩形選択ではない」セルのみを保持する。
+   * Shift 操作時はこの集合 ∪ 矩形(アンカー→現在) を選択とする。
+   */
+  const ctrlExtraRef = useRef<Set<string>>(new Set());
+  /**
+   * Shift 操作時に「追加される元の選択」。Ctrl+クリック時点の全選択（矩形含む）を保存する。
+   * Excel と同じく「元の矩形」＋「アンカー→現在の矩形」の合算にするために必要。
+   */
+  const shiftPrevSelectionRef = useRef<Set<string>>(new Set());
+  /** 現在の選択集合の同期コピー（useCallback の閉包問題とドラッグ中の最新値参照用） */
+  const selectedCellsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    selectedCellsRef.current = selectedCells;
+  }, [selectedCells]);
 
   /**
    * 複数セル選択モード中のマウスダウン。
@@ -2280,13 +2298,17 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       window.getSelection?.()?.removeAllRanges();
       const key = cellKey(rowKey, weekKey);
       if (shift) {
-        // Shift: アンカーからの矩形を「Base ∪ 矩形」で毎回作り直す（Excel と同じ）
-        //  - 1 回目の Shift 操作で Base を確定する（押下前の選択。Ctrl で選んだセル等）
-        //  - 2 回目以降は Base を変えず、矩形だけを付け替える（累積しない）
+        // Shift: 「元の選択 ∪ アンカー→現在セル の矩形」に置き換える（Excel と同じ）
+        //  - アンカー = 最後に 通常クリック / Ctrl+クリック したセル（無ければこのセル）
+        //  - 元の選択 = Ctrl+クリックした時点の全選択（矩形含む）
+        //  - Shift 操作ではアンカーを更新しない
         const anchor = anchorCell ?? key;
         if (!shiftBaseRef.current) {
-          // 1 回目: Base = 押下前の選択。アンカーが無ければこのセルをアンカーにする
-          shiftBaseRef.current = new Set(selectedCells);
+          // 1 回目: Base = Ctrl 時点の全選択 + Ctrl 散選セル
+          shiftBaseRef.current = new Set([
+            ...shiftPrevSelectionRef.current,
+            ...ctrlExtraRef.current,
+          ]);
           setAnchorCell(anchor);
         }
         const base = shiftBaseRef.current;
@@ -2309,18 +2331,27 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         dragAnchorRef.current = key;
         dragMovedRef.current = false;
         // ドラッグ時の合算元（この時点の選択）
-        selectionSnapshotRef.current = new Set(selectedCells);
+        selectionSnapshotRef.current = new Set(selectedCellsRef.current);
+        // この時点の全選択を保存する（後続の Shift 操作で「元の矩形」として残すため）
+        shiftPrevSelectionRef.current = new Set(selectedCellsRef.current);
         setAnchorCell(key);
+        // Ctrl 散選セルとして記録する（既に選択中なら追加のみ、toggle off はしない）
+        {
+          const extra = new Set(ctrlExtraRef.current);
+          extra.add(key);
+          ctrlExtraRef.current = extra;
+        }
         setSelectedCells((prev) => {
           const next = new Set(prev);
-          if (next.has(key)) next.delete(key);
-          else next.add(key);
+          next.add(key);
           return next;
         });
         return;
       }
       // 通常クリック / ドラッグ開始: このセルだけに置き換える（追加はしない）
       shiftBaseRef.current = null; // Shift 連鎖を切る
+      ctrlExtraRef.current = new Set(); // 散選は解除される
+      shiftPrevSelectionRef.current = new Set();
       dragStartRef.current = key;
       dragAnchorRef.current = key;
       dragMovedRef.current = false;
@@ -2328,7 +2359,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       setAnchorCell(key);
       setSelectedCells(new Set([key]));
     },
-    [anchorCell, buildRange, currentMonday, selectedCells],
+    [anchorCell, buildRange, currentMonday],
   );
 
   /** ドラッグ中に別セルへ入ったら 起点→現在セル の矩形へ選択を更新 */
@@ -2347,9 +2378,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // スナップショット（押下前の選択）があれば矩形を合算する（追加）
       // なければ矩形に置き換える
       const snap = selectionSnapshotRef.current;
+      // Ctrl ドラッグ（追加矩形）の場合は、この矩形を「散選」として記録しておく。
+      // 次の Shift 操作で「Base ∪ 矩形(アンカー→現在)」の Base として残すため。
+      // 通常ドラッグ（snap が空、置き換え）では散選をクリアする。
       if (snap.size > 0) {
+        ctrlExtraRef.current = new Set([...ctrlExtraRef.current, ...rect]);
         setSelectedCells(new Set([...snap, ...rect]));
       } else {
+        ctrlExtraRef.current = new Set();
         setSelectedCells(rect);
       }
     },
@@ -2479,8 +2515,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // Ctrl+ドラッグ時はスナップショット（押下前の選択）に矩形を合算する
       const snap = selectionSnapshotRef.current;
       if (snap.size > 0) {
+        // 自動スクロールで伸ばした矩形も「散選」として記録する（Shift の Base 用）
+        ctrlExtraRef.current = new Set([...ctrlExtraRef.current, ...next]);
         setSelectedCells(new Set([...snap, ...next]));
       } else {
+        ctrlExtraRef.current = new Set();
         setSelectedCells(next);
       }
     },
@@ -2580,7 +2619,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /**
    * Shift キーを離したら Shift 選択のベースを破棄する。
    * これにより「Shift 連鎖」が途切れ、次に Shift を押したときは
-   * その時点の選択を新しいベースとして扱う（Excel と同じ）。
+   * Ctrl 散選セルのみを新しいベースとして扱う（Excel と同じ）。
+   *
+   * 重要: アンカー(anchorCell) はクリアしない。
+   *   Excel では Shift を離して再度押しても、最後に通常クリックしたセルがアンカーのまま。
    */
   useEffect(() => {
     if (!selectMode) return;
@@ -2665,6 +2707,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // ＝ 文字選択の意思 → セル選択を解除する
       setSelectedCells((prev) => (prev.size === 0 ? prev : new Set()));
       setAnchorCell(null);
+      ctrlExtraRef.current = new Set();
+      shiftBaseRef.current = null;
+      shiftPrevSelectionRef.current = new Set();
     };
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
@@ -2678,6 +2723,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       setAnchorCell(null);
       dragStartRef.current = null;
       dragMovedRef.current = false;
+      shiftBaseRef.current = null;
+      ctrlExtraRef.current = new Set();
+      shiftPrevSelectionRef.current = new Set();
     }
   };
 
@@ -4086,6 +4134,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 setSelectedCells(new Set());
                 setAnchorCell(null);
+                ctrlExtraRef.current = new Set();
+                shiftBaseRef.current = null;
+                shiftPrevSelectionRef.current = new Set();
               }}
             >
               選択解除
