@@ -30,6 +30,7 @@ import {
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
+  FilterOutlined,
   PlusOutlined,
   ReloadOutlined,
   SaveOutlined,
@@ -579,6 +580,10 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
           onClearFilter?.();
         }}
       >
+        <span className="ws-excel-filter-clear-icon">
+          <FilterOutlined />
+          <CloseOutlined className="ws-excel-filter-clear-x" />
+        </span>
         「{columnTitle ?? ""}」からフィルターをクリア
       </button>
       <div className="ws-excel-filter-search">
@@ -599,7 +604,7 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
               checked={allChecked}
               onChange={(e) => toggleAll(e.target.checked)}
             >
-              (全選)
+              すべて選択
             </Checkbox>
           </div>
         )}
@@ -649,7 +654,7 @@ const ExcelFilterDropdown: React.FC<ExcelFilterDropdownProps> = ({
           確定
         </Button>
         <Button size="small" onClick={onCancel}>
-          取消
+          キャンセル
         </Button>
       </div>
     </div>
@@ -799,6 +804,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   >(null);
   // コピー時の方向（貼り付け方向もこれに従う）
   const blockCopyDirRef = useRef<"horizontal" | "vertical">("horizontal");
+  // コピー元の矩形サイズ（矩形コピー時の貼り付けに使う）
+  const blockCopyShapeRef = useRef<{ rows: number; cols: number }>({
+    rows: 1,
+    cols: 1,
+  });
   /**
    * 直近のコピー操作の種別。
    *  - "cells": 複数セル選択を Ctrl+C してブロックコピーした
@@ -2259,12 +2269,30 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
    */
   const dragAnchorRef = useRef<string | null>(null);
   /**
-   * Shift 選択のベース（Shift を押す直前の選択）。
+   * Shift 選択のベース（Ctrl で追加選択した「散選セル」の集合）。
    * Excel と同じく、Shift+クリック / Shift+ドラッグは
    *   「このベース ∪ 矩形(アンカー → 現在セル)」を毎回作り直す（累積しない）。
-   * null の間は「Shift 操作の 1 回目（ベース未確定）」を表す。
+   *
+   * 重要: 通常の矩形選択（拖選）で作られた矩形は Base に含めない。
+   *   Shift は「アンカー → 現在セル」の矩形に完全に置き換える（Excel と同じ）。
+   *   前回の矩形が残ってしまうと、あたかも結束セルがアンカーになったように見える。
    */
   const shiftBaseRef = useRef<Set<string> | null>(null);
+  /**
+   * Ctrl で追加選択した散選セル。「矩形選択ではない」セルのみを保持する。
+   * Shift 操作時はこの集合 ∪ 矩形(アンカー→現在) を選択とする。
+   */
+  const ctrlExtraRef = useRef<Set<string>>(new Set());
+  /**
+   * Shift 操作時に「追加される元の選択」。Ctrl+クリック時点の全選択（矩形含む）を保存する。
+   * Excel と同じく「元の矩形」＋「アンカー→現在の矩形」の合算にするために必要。
+   */
+  const shiftPrevSelectionRef = useRef<Set<string>>(new Set());
+  /** 現在の選択集合の同期コピー（useCallback の閉包問題とドラッグ中の最新値参照用） */
+  const selectedCellsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    selectedCellsRef.current = selectedCells;
+  }, [selectedCells]);
 
   /**
    * 複数セル選択モード中のマウスダウン。
@@ -2280,13 +2308,17 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       window.getSelection?.()?.removeAllRanges();
       const key = cellKey(rowKey, weekKey);
       if (shift) {
-        // Shift: アンカーからの矩形を「Base ∪ 矩形」で毎回作り直す（Excel と同じ）
-        //  - 1 回目の Shift 操作で Base を確定する（押下前の選択。Ctrl で選んだセル等）
-        //  - 2 回目以降は Base を変えず、矩形だけを付け替える（累積しない）
+        // Shift: 「元の選択 ∪ アンカー→現在セル の矩形」に置き換える（Excel と同じ）
+        //  - アンカー = 最後に 通常クリック / Ctrl+クリック したセル（無ければこのセル）
+        //  - 元の選択 = Ctrl+クリックした時点の全選択（矩形含む）
+        //  - Shift 操作ではアンカーを更新しない
         const anchor = anchorCell ?? key;
         if (!shiftBaseRef.current) {
-          // 1 回目: Base = 押下前の選択。アンカーが無ければこのセルをアンカーにする
-          shiftBaseRef.current = new Set(selectedCells);
+          // 1 回目: Base = Ctrl 時点の全選択 + Ctrl 散選セル
+          shiftBaseRef.current = new Set([
+            ...shiftPrevSelectionRef.current,
+            ...ctrlExtraRef.current,
+          ]);
           setAnchorCell(anchor);
         }
         const base = shiftBaseRef.current;
@@ -2309,18 +2341,27 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         dragAnchorRef.current = key;
         dragMovedRef.current = false;
         // ドラッグ時の合算元（この時点の選択）
-        selectionSnapshotRef.current = new Set(selectedCells);
+        selectionSnapshotRef.current = new Set(selectedCellsRef.current);
+        // この時点の全選択を保存する（後続の Shift 操作で「元の矩形」として残すため）
+        shiftPrevSelectionRef.current = new Set(selectedCellsRef.current);
         setAnchorCell(key);
+        // Ctrl 散選セルとして記録する（既に選択中なら追加のみ、toggle off はしない）
+        {
+          const extra = new Set(ctrlExtraRef.current);
+          extra.add(key);
+          ctrlExtraRef.current = extra;
+        }
         setSelectedCells((prev) => {
           const next = new Set(prev);
-          if (next.has(key)) next.delete(key);
-          else next.add(key);
+          next.add(key);
           return next;
         });
         return;
       }
       // 通常クリック / ドラッグ開始: このセルだけに置き換える（追加はしない）
       shiftBaseRef.current = null; // Shift 連鎖を切る
+      ctrlExtraRef.current = new Set(); // 散選は解除される
+      shiftPrevSelectionRef.current = new Set();
       dragStartRef.current = key;
       dragAnchorRef.current = key;
       dragMovedRef.current = false;
@@ -2328,7 +2369,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       setAnchorCell(key);
       setSelectedCells(new Set([key]));
     },
-    [anchorCell, buildRange, currentMonday, selectedCells],
+    [anchorCell, buildRange, currentMonday],
   );
 
   /** ドラッグ中に別セルへ入ったら 起点→現在セル の矩形へ選択を更新 */
@@ -2347,9 +2388,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // スナップショット（押下前の選択）があれば矩形を合算する（追加）
       // なければ矩形に置き換える
       const snap = selectionSnapshotRef.current;
+      // Ctrl ドラッグ（追加矩形）の場合は、この矩形を「散選」として記録しておく。
+      // 次の Shift 操作で「Base ∪ 矩形(アンカー→現在)」の Base として残すため。
+      // 通常ドラッグ（snap が空、置き換え）では散選をクリアする。
       if (snap.size > 0) {
+        ctrlExtraRef.current = new Set([...ctrlExtraRef.current, ...rect]);
         setSelectedCells(new Set([...snap, ...rect]));
       } else {
+        ctrlExtraRef.current = new Set();
         setSelectedCells(rect);
       }
     },
@@ -2479,8 +2525,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // Ctrl+ドラッグ時はスナップショット（押下前の選択）に矩形を合算する
       const snap = selectionSnapshotRef.current;
       if (snap.size > 0) {
+        // 自動スクロールで伸ばした矩形も「散選」として記録する（Shift の Base 用）
+        ctrlExtraRef.current = new Set([...ctrlExtraRef.current, ...next]);
         setSelectedCells(new Set([...snap, ...next]));
       } else {
+        ctrlExtraRef.current = new Set();
         setSelectedCells(next);
       }
     },
@@ -2580,7 +2629,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   /**
    * Shift キーを離したら Shift 選択のベースを破棄する。
    * これにより「Shift 連鎖」が途切れ、次に Shift を押したときは
-   * その時点の選択を新しいベースとして扱う（Excel と同じ）。
+   * Ctrl 散選セルのみを新しいベースとして扱う（Excel と同じ）。
+   *
+   * 重要: アンカー(anchorCell) はクリアしない。
+   *   Excel では Shift を離して再度押しても、最後に通常クリックしたセルがアンカーのまま。
    */
   useEffect(() => {
     if (!selectMode) return;
@@ -2665,6 +2717,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       // ＝ 文字選択の意思 → セル選択を解除する
       setSelectedCells((prev) => (prev.size === 0 ? prev : new Set()));
       setAnchorCell(null);
+      ctrlExtraRef.current = new Set();
+      shiftBaseRef.current = null;
+      shiftPrevSelectionRef.current = new Set();
     };
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
@@ -2678,6 +2733,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       setAnchorCell(null);
       dragStartRef.current = null;
       dragMovedRef.current = false;
+      shiftBaseRef.current = null;
+      ctrlExtraRef.current = new Set();
+      shiftPrevSelectionRef.current = new Set();
     }
   };
 
@@ -2881,49 +2939,43 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
   /**
    * Ctrl+C: 選択中のセル内容をコピー順に記録する。
-   * - 単一セル / 連続した一行 / 連続した一列 のみコピー可能
-   * - 矩形（n行×m列, n,m>1）→ 一行または一列のみの警告
-   * - 不連続な選択（A1,B2,D8 のような飛び飛び）→ 複数選択範囲の警告
+   * 連続した矩形なら任意形状をコピー可能（行列数を覚えて貼り付け時に使う）。
+   * 不連続な選択（A1,B2,D8 のような飛び飛び）はエラー。
    */
   const handleBlockCopy = useCallback(() => {
+    // コピー失敗時は以前のコピー内容を破棄する（古い内容が誤って貼られるのを防ぐ）
+    const clearCopyState = () => {
+      setBlockClipboard(null);
+      blockCopyShapeRef.current = { rows: 1, cols: 1 };
+      clipboardKindRef.current = "text";
+    };
     if (selectedCells.size === 0) {
+      clearCopyState();
       message.warning(messageInfo("W_KADOU_050"));
       return;
     }
     const b = selectedBounds();
-    if (!b) return;
+    if (!b) {
+      clearCopyState();
+      return;
+    }
     const rows = b.r1 - b.r0 + 1;
     const cols = b.c1 - b.c0 + 1;
     // 選択したセル数が外接矩形の面積と一致しない = 不連続（飛び飛び）選択
     if (selectedCells.size !== rows * cols) {
+      clearCopyState();
       message.warning(messageInfo("E_KADOU_131"));
       return;
     }
-    if (rows > 1 && cols > 1) {
-      message.warning(messageInfo("E_KADOU_130"));
-      return;
-    }
+    // 1行/1列は方向を持たせる（従来どおりの貼り付け挙動）
     const dir: "horizontal" | "vertical" = cols > 1 ? "horizontal" : "vertical";
+    // 行優先（上→下、左→右）で全セルを集める
     const items: { projectId: string | null; unpaid: boolean }[] = [];
-    if (dir === "horizontal") {
+    for (let r = b.r0; r <= b.r1; r += 1) {
+      const row = visiblePersonnel[r];
+      const employeeNo = row ? employeeNoByRowKey.get(row.key) : undefined;
       for (let c = b.c0; c <= b.c1; c += 1) {
         const weekKey = weeks[c]?.key;
-        const rowKey = visiblePersonnel[b.r0]?.key;
-        const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
-        const pid =
-          employeeNo && weekKey
-            ? (assignment[employeeNo]?.[weekKey] ?? null)
-            : null;
-        items.push({
-          projectId: pid,
-          unpaid: !!employeeNo && !!weekKey && isUnpaidAt(employeeNo, weekKey),
-        });
-      }
-    } else {
-      for (let r = b.r0; r <= b.r1; r += 1) {
-        const rowKey = visiblePersonnel[r]?.key;
-        const employeeNo = rowKey ? employeeNoByRowKey.get(rowKey) : undefined;
-        const weekKey = weeks[b.c0]?.key;
         const pid =
           employeeNo && weekKey
             ? (assignment[employeeNo]?.[weekKey] ?? null)
@@ -2935,6 +2987,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       }
     }
     blockCopyDirRef.current = dir;
+    blockCopyShapeRef.current = { rows, cols };
     setBlockClipboard(items);
     message.info(
       messageInfo("I_KADOU_028", [messageInfo("I_KADOU_037", [items.length])]),
@@ -3023,12 +3076,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     const selRows = b.r1 - b.r0 + 1;
     const selCols = b.c1 - b.c0 + 1;
     const isContiguous = selectedCells.size === selRows * selCols;
+    // コピー元の矩形サイズ
+    const src = blockCopyShapeRef.current;
+    // 1 セル以外は矩形コピーと同じ扱い（1 行/1 列も同じ規則で貼る）
+    const isRectCopy = src.rows * src.cols > 1;
 
     if (!isContiguous) {
-      // 不連続・不規則な選択: 各選択セルを「貼り付け開始点」として、
-      // コピーした方向へコピー長ぶん展開する（Excel の貼り付けと同じ）。
-      //  ・コピー元が 1 セルなら、各選択セル 1 つだけ貼る
-      //  ・範囲が重なる場合は後から書いた方が優先（上書き）
+      // 不連続・不規則な選択: 各選択セルを「貼り付け開始点」として展開する
       const ordered = [...selectedCells]
         .map((key) => {
           const { rowKey, weekKey } = parseCellKey(key);
@@ -3039,15 +3093,41 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           };
         })
         .sort((x, y) => x.r - y.r || x.c - y.c);
-      ordered.forEach((cell) => {
-        for (let i = 0; i < items.length; i += 1) {
-          if (dir === "horizontal") {
-            pasteOne(cell.r, cell.c + i, items[i]);
-          } else {
-            pasteOne(cell.r + i, cell.c, items[i]);
+      if (isRectCopy) {
+        // 矩形コピー: 各選択セルを左上として矩形サイズぶん貼る
+        ordered.forEach((cell) => {
+          for (let dr = 0; dr < src.rows; dr += 1) {
+            for (let dc = 0; dc < src.cols; dc += 1) {
+              pasteOne(cell.r + dr, cell.c + dc, items[dr * src.cols + dc]);
+            }
           }
+        });
+      } else {
+        ordered.forEach((cell) => {
+          for (let i = 0; i < items.length; i += 1) {
+            if (dir === "horizontal") {
+              pasteOne(cell.r, cell.c + i, items[i]);
+            } else {
+              pasteOne(cell.r + i, cell.c, items[i]);
+            }
+          }
+        });
+      }
+    } else if (isRectCopy) {
+      // 矩形コピー: 目標が源の整数倍（縦横とも）なら平铺、それ以外は源サイズのみ
+      // （目標が源より小さい次元は、源全体を貼るため拡張する）
+      const canFill = (srcLen: number, dstLen: number) =>
+        dstLen >= srcLen ? dstLen % srcLen === 0 : true;
+      const fillable = canFill(src.rows, selRows) && canFill(src.cols, selCols);
+      const spanRows = fillable ? Math.max(src.rows, selRows) : src.rows;
+      const spanCols = fillable ? Math.max(src.cols, selCols) : src.cols;
+      for (let r = 0; r < spanRows; r += 1) {
+        for (let c = 0; c < spanCols; c += 1) {
+          const sr = r % src.rows;
+          const sc = c % src.cols;
+          pasteOne(b.r0 + r, b.c0 + c, items[sr * src.cols + sc]);
         }
-      });
+      }
     } else if (dir === "horizontal") {
       // 横向きコピー: 選択範囲の各行ごとに、右方向へ展開する
       //  コピー元が 1 セルのときだけ、選択範囲いっぱいに繰り返し貼る（Excel と同じ）
@@ -4065,6 +4145,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               onClick={() => {
                 setSelectedCells(new Set());
                 setAnchorCell(null);
+                ctrlExtraRef.current = new Set();
+                shiftBaseRef.current = null;
+                shiftPrevSelectionRef.current = new Set();
               }}
             >
               選択解除
