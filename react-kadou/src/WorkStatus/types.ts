@@ -47,8 +47,8 @@ export type WorkStatusRows = WorkStatusRow[];
 /** 部門の種別（部門 / 協力会社） */
 export type DepartmentKind = 'dept' | 'partner';
 
-/** 拠点（部門の所在地。固定 2 択） */
-export type DepartmentLocation = '天津' | '済南';
+/** 拠点（部門の所在地。固定 2 択：JN=済南 / TJ=天津） */
+export type DepartmentLocation = 'JN' | 'TJ';
 
 /** 部門（部門マスタ）。協力会社も同じマスタで部門と平級に管理する */
 export interface Department {
@@ -56,6 +56,8 @@ export interface Department {
   departmentId: string;
   /** 部門名（協力会社は会社名） */
   name: string;
+  /** 部門別名（任意） */
+  departmentAlisa?: string;
   /** 拠点（必須。天津 / 済南） */
   location: DepartmentLocation;
   /**

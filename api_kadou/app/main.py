@@ -2,14 +2,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.routes import router as api_v1_router
 from app.api.personnel import router as personnel_router
+from app.api.department import router as department_router
 from app.core.settings import settings
+from app.api.login import router as login_router
 
 app = FastAPI(title="React-FastAPI-MySQL 后端")
 
 # 跨域配置（允许React前端访问）
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],  # Vite默认前端地址
+    allow_origins=["http://localhost:3000"],  # Vite默认前端地址
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -19,6 +21,8 @@ app.add_middleware(
 app.include_router(api_v1_router)
 app.include_router(personnel_router)
 
+app.include_router(login_router)
+app.include_router(department_router)
 
 @app.get("/api/health")
 def health():

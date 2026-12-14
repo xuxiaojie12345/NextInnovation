@@ -46,6 +46,23 @@ export async function normalizeHttpError(res: Response): Promise<ApiError> {
 
   const data = body as Record<string, unknown>;
 
+  if (typeof data.detail === 'object' && data.detail !== null) {
+  const inner = data.detail as Record<string, unknown>;
+  if (typeof inner.code === 'string') {
+    return new ApiError({
+      kind,
+      status,
+      code: inner.code,
+      messageId: typeof inner.message === 'string' ? inner.message : undefined,
+      message: typeof inner.message === 'string' ? inner.message : 'エラーが発生しました。',
+      params: extractParams(inner),
+      fieldErrors: toFieldErrors(inner.fieldErrors),
+      requestId,
+      detail: inner.detail,
+    });
+  }
+}
+
   // (a) error code を持つ独自エラー形式
   if (typeof data.code === 'string') {
     return new ApiError({

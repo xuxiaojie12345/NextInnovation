@@ -133,7 +133,7 @@ export const getJinanTargetDepartmentIds = (
   departments: Department[],
 ): string[] =>
   departments
-    .filter((d) => d.location === '済南' && d.kind !== 'partner')
+    .filter((d) => d.location === 'JN' && d.kind !== 'partner')
     .map((d) => d.departmentId);
 
 /** 所属が未設定の要員の社員番号（先頭 1 件。無ければ undefined） */

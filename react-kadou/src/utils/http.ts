@@ -1,8 +1,5 @@
-import { ApiError } from './ApiError';
-import {
-  normalizeHttpError,
-  normalizeTransportError,
-} from './normalizeError';
+import { ApiError } from "./ApiError";
+import { normalizeHttpError, normalizeTransportError } from "./normalizeError";
 
 /**
  * 共通 HTTP クライアント（設計案 4.3 / 4.4 の一部）。
@@ -11,7 +8,7 @@ import {
  * - GET のみ、5xx / タイムアウト時に 1 回自動再試行
  */
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   headers?: Record<string, string>;
   body?: unknown;
   /** タイムアウト（ms）。既定 10 秒 */
@@ -46,13 +43,14 @@ export async function httpRequest<T>(
     let transportError: unknown;
     try {
       res = await fetch(url, {
-        method: options.method ?? 'GET',
+        method: options.method ?? "GET",
         headers: {
-          'Content-Type': 'application/json',
-          ...(options.operatorId ? { 'X-User-Id': options.operatorId } : {}),
+          "Content-Type": "application/json",
+          ...(options.operatorId ? { "X-User-Id": options.operatorId } : {}),
           ...options.headers,
         },
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        body:
+          options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal: controller.signal,
       });
     } catch (e) {
@@ -94,7 +92,7 @@ export async function httpRequest<T>(
 
   // 到達しない（上記ループ内で常に return / throw する）
   throw new ApiError({
-    kind: 'server',
-    message: '予期しないエラーが発生しました。',
+    kind: "server",
+    message: "予期しないエラーが発生しました。",
   });
 }

@@ -1,5 +1,5 @@
 /** ログインユーザーのロール */
-export type UserRole = 'bucho' | 'jigyo-bucho' | 'admin';
+export type UserRole = "bucho" | "jigyo-bucho" | "admin";
 
 /** ログインユーザー（バックエンドのログインAPIから返るユーザー情報） */
 export interface AuthUser {
