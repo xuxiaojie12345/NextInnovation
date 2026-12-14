@@ -317,11 +317,11 @@ function App() {
         message.error('所属を選択してください。');
         return;
       }
-      const departments = stores[selectedYear]?.departments ?? [];
-      if (!departmentExists(departments, departmentId)) {
-        message.error('選択した所属は部門マスタに存在しません。');
-        return;
-      }
+      // const departments = stores[selectedYear]?.departments ?? [];
+      // if (!departmentExists(departments, departmentId)) {
+      //   message.error('選択した所属は部門マスタに存在しません。');
+      //   return;
+      // }
 
       setYearPersonnel((prev) => [
         ...prev,
@@ -565,7 +565,6 @@ function App() {
       <PersonnelInfoScreen
         year={selectedYear}
         personnel={store.personnel}
-        departments={store.departments}
         onSubmit={handleSavePersonnel}
         onImport={handleImportPersonnel}
         onDelete={handleDeletePersonnel}

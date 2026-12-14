@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -8,84 +8,127 @@ import {
   Modal,
   Select,
   Space,
-  Table,
-  Tag,
   Typography,
   Upload,
+  Tag,
 } from 'antd';
-import type { TableColumnsType } from 'antd';
 import {
   CheckOutlined,
   DeleteOutlined,
   SearchOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { Department, Personnel } from '../WorkStatus/types';
-import {
-  departmentLabelOf,
-  resolveDepartmentIdByName,
-} from '../data/departmentUtils';
-import {
-  buildPersonnelSaveValues,
-  departmentExists,
-  hasMissingDepartment,
-} from '../data/departmentRules';
+import { Department, Personnel } from '../WorkStatus/WorkStatusMode';
+import { departmentLabelOf } from '../Department/departmentUtils';
+import { normalizeLocation } from '../constants/options';
+
 import {
   PERSONNEL_IMPORT_ACCEPT,
   PERSONNEL_IMPORT_FORMAT_HINT,
   PersonnelImportRow,
-  countPersonnelImport,
   parsePersonnelFile,
+  validatePersonnelImportRows,
 } from './personnelImport';
+import {
+  PersonnelDeleteResponse,
+  PersonnelImportAbortedError,
+  PersonnelImportApiResult,
+  PersonnelNotFoundError,
+  deletePersonnel,
+  fetchDepartments,
+  fetchPersonnelCount,
+  fetchPersonnelInfo,
+  importPersonnelRows,
+  savePersonnel,
+} from './Personnel.API';
+import { notifySystemError } from '../utils/systemError';
+import { apiErrorMessage } from '../utils/errorMessage';
+import { messageInfo as t } from '../constants/messages';
+import { PersonnelInfoScreenProps } from './PersonnelMode';
 
 const { Title, Text } = Typography;
 
-interface PersonnelInfoScreenProps {
-  /** 表示する年度 */
-  year: number;
-  /** 要員一覧（社員番号で 役割・名前・所属 を引く。マスタを兼ねる） */
-  personnel: Personnel[];
-  /** 部門マスタ（所属の選択肢。部門管理画面で管理する） */
-  departments: Department[];
-  /**
-   * 登録実行（App 側で要員一覧へ追加／更新する）
-   * ※追加しても画面遷移はしない
-   */
-  onSubmit: (values: {
-    employeeNo: string;
-    name: string;
-    role: string;
-    /** 新規登録時のみ。既存の更新では指定しない（所属は異動でのみ変更する） */
-    departmentId?: string;
-  }) => void;
-  /**
-   * 社員情報（Excel / CSV）の一括読み込みを実行する
-   * 社員番号で突合し、既存は上書き（更新）・新規は追加する
-   */
-  onImport: (rows: PersonnelImportRow[]) => void;
-  /**
-   * 要員マスタの削除
-   * 当年度の稼働表行・割当・BUFFER も削除する（他年度は変更しない）
-   */
-  onDelete: (employeeNo: string) => void;
-  /** 当年度に稼働データ（行・割当・BUFFER）があるか（削除確認の表示判定） */
-  hasWorkData: (employeeNo: string) => boolean;
-}
+/** 解析結果の行をバックエンドへ送る形式へ変換する */
+const toApiRows = (rows: PersonnelImportRow[]) =>
+  rows.map((r) => ({
+    employeeNo: r.employeeNo,
+    name: r.name,
+    role: r.role,
+    department: r.department,
+    departmentAlias: r.departmentAlias,
+    workLocation: r.workLocation,
+    // NOTE: line は「プレビュー表での行番号」。バックエンドが返す警告の
+    //       「n行目」もこの値になるため、ユーザーが見ている表の行と一致する。
+    //       （空行などをスキップした Excel の行番号ではない）
+    line: r.line,
+  }));
 
 /**
  * 要員情報 画面（メニュー「要員情報」で切り替わる画面）
  * 社員番号を入力すると、該当する要員の 役割・名前・所属 を表示する。
- * すべての項目は編集でき、存在しない社員番号は確認のうえで新規追加できる。
+ * すべての項目は編集でき、存在しない社員番号を検索した場合は「未登録」のメッセージを表示する。
  */
 const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   year,
   personnel,
-  departments,
+  operatorId,
   onSubmit,
   onImport,
   onDelete,
-  hasWorkData,
+  active = true,
 }) => {
+  /**
+   * 部門マスタ（所属の選択肢）。
+   *
+   * NOTE: この画面は要員を DB へ直接登録するため、所属も DB の
+   *       jn_department_master から取得する（App の store.departments は
+   *       モックで、departmentId が 'dept-0001' 形式のため使えない）。
+   */
+  const [departments, setDepartments] = useState<Department[]>([]);
+  /** 部門マスタ取得中フラグ（所属が選べない理由を画面に出すため） */
+  const [loadingDepartments, setLoadingDepartments] = useState(true);
+  /**
+   * 部門マスタの取得に失敗したか（空との区別に使う）。
+   * システムエラー時も取得に失敗するため true にする（グローバルの
+   * システムエラー画面への遷移も notifySystemError で行われる）。
+   */
+  const [departmentsError, setDepartmentsError] = useState(false);
+
+  // 年度が変わったとき・この画面が表示されたときに部門マスタを取り直す。
+  // ※全画面は常時マウントされているため、部門管理で部門を追加して戻ってきても
+  //   再取得が走らない。「表示中（active）」になったタイミングで取り直して
+  //   所属の選択肢に最新の部門を反映する。
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    setLoadingDepartments(true);
+    setDepartmentsError(false);
+
+    (async () => {
+      try {
+        const list = await fetchDepartments(year);
+        if (!alive) return;
+        setDepartments(list);
+      } catch (e) {
+        // 取得できなかった場合は空にする（所属が必須のため登録はできない）
+        // システムエラーはグローバル画面へ、業務エラーは画面内で通知する
+        if (!notifySystemError(e)) {
+          setDepartmentsError(true);
+        }
+        if (!alive) return;
+        setDepartments([]);
+      } finally {
+        // NOTE: アンマウント済みでもフラグは必ず戻す。
+        //       （alive 判定で return してしまうと loading のまま固まる）
+        if (alive) setLoadingDepartments(false);
+      }
+    })();
+
+    return () => {
+      alive = false;
+    };
+  }, [year, active]);
+
   // 入力中の社員番号
   const [employeeNo, setEmployeeNo] = useState('');
   // 役割（編集可）
@@ -94,8 +137,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const [name, setName] = useState('');
   // 所属（編集可。部門マスタの departmentId）
   const [deptId, setDeptId] = useState<string | undefined>(undefined);
-  // 「新規追加してよい」と確認済みの社員番号（同じ番号での二重確認を防ぐ）
-  const [confirmedNo, setConfirmedNo] = useState('');
   // 一括読み込み：ファイル解析中フラグ
   const [importing, setImporting] = useState(false);
   // 一括読み込み：解析結果（プレビュー用。null = ダイアログ非表示）
@@ -104,6 +145,84 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const [importFileName, setImportFileName] = useState('');
   const [importSource, setImportSource] = useState('');
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  /**
+   * 一括取り込みの事前検証（dryRun）結果。
+   * 重複がある場合は「上書きして取り込む／中止」を選ばせる。
+   * null = 未検証
+   */
+  const [importCheck, setImportCheck] =
+    useState<PersonnelImportApiResult | null>(null);
+  // 登録要員数（jn_personnel_master の件数。バックエンドから取得）
+  const [personnelCount, setPersonnelCount] = useState<number | null>(null);
+  // 検索（バックエンド呼び出し）中フラグ
+  const [searching, setSearching] = useState(false);
+  // 一括取り込みをバックエンドへ送信中フラグ
+  const [submittingImport, setSubmittingImport] = useState(false);
+  // 保存（バックエンド呼び出し）中フラグ
+  const [saving, setSaving] = useState(false);
+  /**
+   * 削除確認ダイアログの対象（null = ダイアログ非表示）。
+   */
+  const [deleteTarget, setDeleteTarget] = useState<{
+    employeeNo: string;
+    name: string;
+  } | null>(null);
+  /** 削除処理（実行）中フラグ */
+  const [deleting, setDeleting] = useState(false);
+  /**
+   * 入力チェック結果（入力欄の下の赤字表示）は廃止した。
+   * 不備は「達したら入力不可」＋「弹窗」で知らせる（部門管理と同じ方式）。
+   */
+
+  /**
+   * 直近の検索（または保存）が成功した社員番号。
+   * 入力欄の社員番号がこれと一致している間だけ「DB で確認済み」とみなす。
+   * 入力内容が変わると無効になる（＝ボタンの表示が「保存する」に戻る）。
+   */
+  const [verifiedNo, setVerifiedNo] = useState('');
+  /** verifiedNo の社員番号が DB に存在したか（true: 更新／削除が可能） */
+  const [verifiedExists, setVerifiedExists] = useState(false);
+  /**
+   * 所属のロック状態。
+   * 検索で DB に存在した要員は所属を変更できない（社員番号を変更すると解除する）。
+   */
+  const [deptLocked, setDeptLocked] = useState(false);
+  /**
+   * 検索（または保存）時点の入力内容のスナップショット。
+   * 「更新する」を押したときに変更があったかを判定するために使う。
+   * null = 未検索（比較対象なし）
+   */
+  const [original, setOriginal] = useState<{
+    name: string;
+    role: string;
+    deptId: string | undefined;
+  } | null>(null);
+
+  /** 登録要員数をバックエンドから取得する */
+  const reloadPersonnelCount = useCallback(async () => {
+    try {
+      const count = await fetchPersonnelCount(year);
+      setPersonnelCount(count);
+    } catch (e) {
+      // 取得できなかった場合は 0 件ではなく「-」を表示する（画面は操作可能なまま）
+      // システムエラーはグローバル画面へ、業務エラーは画面内で通知する
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t('E_KADOU_036')));
+      }
+      setPersonnelCount(null);
+    }
+  }, [year]);
+
+  // 年度が変わったら要員数を取り直す
+  useEffect(() => {
+    void reloadPersonnelCount();
+  }, [reloadPersonnelCount]);
+
+  /** 部門名 → 部門ID（一括取り込み後の表示用。部門マスタから引く） */
+  const deptIdByName = useMemo(
+    () => new Map(departments.map((d) => [d.name, d.departmentId])),
+    [departments],
+  );
 
   /** 社員番号 → 要員（社員マスタ） */
   const masterByNo = useMemo(
@@ -111,8 +230,197 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     [personnel],
   );
 
-  /** 入力中の社員番号が既存の要員か（登録ボタンの表示切り替えに使用） */
-  const isExisting = masterByNo.has(employeeNo.trim());
+  /**
+   * 一括取り込み：「E 列（所属部門）× N 列（労働関係所属地）」で部門マスタを照合する。
+   *
+   * 照合ルール（仕様）：
+   *   E 列 → 部門マスタの「部門別名（department_alisa）」
+   *   N 列 → 部門マスタの「拠点（location）」
+   *   両方が一致した部門だけを候補とする（完全一致・全半角/大文字小文字は正規化）。
+   *
+   * NOTE: N 列は「天津」「済南」のような中国語/日本語表記、部門マスタの location は
+   *       「TJ」「JN」の英字コードで保持されているため、normalizeLocation() で
+   *       同じコードへ揃えてから比較する（天津 → TJ / 済南・济南 → JN）。
+   *
+   * 一致した場合は所属（部門名称）と部門ID を確定する。
+   * 一致しない場合は department を空にし、取り込み不可の「問題」として表示する
+   * （所属の手動変更は行わない）。
+   */
+  const resolveImportDepartment = useCallback(
+    (row: PersonnelImportRow): PersonnelImportRow => {
+      const normalize = (v: string | undefined) =>
+        (v ?? '').replace(/\u3000/g, ' ').trim().toLowerCase();
+      const alias = normalize(row.departmentAlias);
+      // 拠点は表記ゆれ（済南/JN・天津/TJ）を吸収してから比較する
+      const loc = normalizeLocation(row.workLocation);
+      
+      // E 列（部門別名）× N 列（拠点）の両方が一致する部門だけを候補にする。
+      // NOTE: 部門マスタの location が「TI」「TJ12」など想定外の値の場合は
+      //       一致しない（normalizeLocation で undefined になる）ため、
+      //       その行は「所属を特定できない」問題として取り込みを止める。
+      const hit = loc
+        ? departments.filter(
+            (d) =>
+              normalize(d.alisa) === alias &&
+              normalizeLocation(d.location) === loc,
+          )
+        : [];
+
+      // 一致が 1 件に絞れたときだけ確定する（同名・同拠点が複数ある場合は確定しない）
+      if (hit.length === 1) {
+        return {
+          ...row,
+          department: hit[0].name,
+          departmentId: hit[0].departmentId,
+          departmentAutoMatched: true,
+        };
+      }
+      return {
+        ...row,
+        department: '',
+        departmentId: undefined,
+        departmentAutoMatched: false,
+      };
+    },
+    [departments],
+  );
+
+  /**
+   * 一括取り込みで「既存データと重複（＝上書き）」となる社員番号。
+   *
+   * NOTE: 画面の personnel（App のストア）はモックで DB と一致しないため、
+   *       判定にはバックエンドの事前検証（dryRun）の結果を使う。
+   */
+  const importDuplicatedNos = useMemo(
+    () => new Set(importCheck?.duplicatedEmployeeNos ?? []),
+    [importCheck],
+  );
+
+  /** 入力中の社員番号が、検索済みかつ DB に存在する要員か（更新／削除ボタンの表示に使用） */
+  const isVerified = verifiedNo !== '' && verifiedNo === employeeNo.trim();
+  const isExisting = isVerified && verifiedExists;
+
+  // --- 入力チェック -----------------------------------------------
+  /**
+   * 入力欄の最大文字数。
+   * 上限に達したらそれ以上は入力できない（＝桁数チェックは行わない）。
+   */
+  const INPUT_LIMITS = {
+    employeeNo: 5,
+    role: 6,
+    name: 20,
+  } as const;
+
+  /**
+   * 入力値を上限で切り捨てて state へ反映する。
+   *
+   * NOTE: 上限に達した後は入力自体を受け付けない（`maxLength` と併用）。
+   *       上限を超える入力があっても弾窗は出さず、静かに切り捨てる。
+   *       また型（半角数字・半角英数など）では入力を制限しない
+   *       （規定外の文字も入力でき、保存時に型チェックで知らせる）。
+   */
+  const applyLimitedValue = (raw: string, max: number, commit: (v: string) => void) => {
+    commit(raw.length > max ? raw.slice(0, max) : raw);
+  };
+
+  /** 社員番号の入力（5 文字まで。文字種は制限しない） */
+  const handleEmployeeNoChange = (raw: string) => {
+    applyLimitedValue(raw, INPUT_LIMITS.employeeNo, (v) => {
+      setEmployeeNo(v);
+      // 検索済みの社員番号と変わったら「確認済み」状態を解除する
+      // （＝ボタンが「保存する」に戻り、削除ボタンも隠れる）
+      if (v.trim() !== verifiedNo) {
+        setVerifiedNo('');
+        setVerifiedExists(false);
+        // 社員番号が変わったら、前の社員の情報を残さないよう入力項目をクリアする
+        setRole('');
+        setName('');
+        setDeptId(undefined);
+        // 所属は再入力できるよう活性に戻す
+        setDeptLocked(false);
+        setOriginal(null);
+      }
+    });
+  };
+
+  /** 役割の入力（6 文字まで。文字種は制限しない） */
+  const handleRoleChange = (raw: string) => {
+    applyLimitedValue(raw, INPUT_LIMITS.role, setRole);
+  };
+
+  /** 名前の入力（20 文字まで） */
+  const handleNameChange = (raw: string) => {
+    applyLimitedValue(raw, INPUT_LIMITS.name, setName);
+  };
+
+  /**
+   * 入力内容の検証（画面の上から下の順）。
+   *
+   * 判定順：社員番号 → 役割 → 名前 → 所属
+   * 各項目は「未入力（必須）」→「形式（型）」の順で見る。
+   *
+   * NOTE: 不備は 1 件だけ返す（最初に見つかった項目で打ち切る）。
+   *       ユーザーが上から順に直していけるようにするため。
+   *
+   * @returns 最初の不備のメッセージ。問題なければ null
+   */
+  const findFirstInputProblem = (options: {
+    /** 所属の必須チェックを行うか（登録済みの要員は所属変更不可のため false） */
+    requireDepartment: boolean;
+  }): string | null => {
+    // 1) 社員番号：必須 → 5 桁以内の半角数字
+    const no = employeeNo.trim();
+    if (!no) return t('E_KADOU_030');
+    if (!/^[0-9]{1,5}$/.test(no)) return t('E_KADOU_031');
+
+    // 2) 役割：必須 → 6 桁以内の半角英数字
+    const roleValue = role.trim();
+    if (!roleValue) return t('E_KADOU_032');
+    if (!/^[a-zA-Z0-9]{1,6}$/.test(roleValue)) return t('E_KADOU_033');
+
+    // 3) 名前：必須 → 20 文字以内
+    const nameValue = name.trim();
+    if (!nameValue) return t('E_KADOU_034');
+    if (nameValue.length > INPUT_LIMITS.name) return t('E_KADOU_035');
+
+    // 4) 所属：必須
+    if (options.requireDepartment && !deptId) {
+      return t('W_KADOU_002', ['所属']);
+    }
+
+    return null;
+  };
+
+  /**
+   * 最初の不備を画面へ知らせる。
+   *
+   * NOTE: 部門管理画面と完全に同じ表示方法（antd の message.warning）にする。
+   *       すなわち画面上部にメッセージ 1 文を表示し、数秒で自動的に消える。
+   *       タイトル黒体字もボタン（弾窗）も付けない。
+   */
+  const showInputProblem = (messageText: string | null) => {
+    if (!messageText) return;
+    message.warning(messageText);
+  };
+
+  /**
+   * 検索結果から変更があったか。
+   * 未検索（original が null）の場合は true（＝比較対象なし）。
+   * 保存ボタンの補助表示に使う。
+   *
+   * NOTE: 登録済み（isExisting）の要員は所属が変更できないため、
+   *       所属は比較対象に含めない。
+   */
+  const isDirty =
+    original === null ||
+    original.name !== name.trim() ||
+    original.role !== (role.trim() || '要員') ||
+    (!isExisting && original.deptId !== deptId);
+
+  /** 所属を選択したとき（未選択の警告は送信時に弾窗で出す） */
+  const handleDeptChange = (v?: string) => {
+    setDeptId(v);
+  };
 
   /** 入力値を初期化 */
   const handleReset = () => {
@@ -120,175 +428,374 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setRole('');
     setName('');
     setDeptId(undefined);
-    setConfirmedNo('');
+    setDeptLocked(false);
+    setVerifiedNo('');
+    setVerifiedExists(false);
+    setOriginal(null);
   };
-
   /**
-   * 表示中の要員を削除する。
-   * 当年度に稼働データ（行・割当・BUFFER）がある場合のみ確認する。
+   * 表示中の要員を削除する（バックエンドの DB から削除）。
+   *
+   * NOTE: 誤操作防止のため、必ず確認ダイアログを表示してから削除する。
+   *       削除時は当年度の稼働データ（稼働表行・割当・BUFFER）も同時に
+   *       削除する（週割当の条件は「年度 + 社員番号」）。確認文言は
+   *       ダイアログ側で対象の社員番号・氏名と併せて表示する。
    */
   const handleDelete = () => {
     const no = employeeNo.trim();
-    if (!no || !masterByNo.has(no)) return;
-    const doDelete = () => {
-      onDelete(no);
-      handleReset();
-      message.success(`社員番号「${no}」を削除しました。`);
-    };
-    if (hasWorkData(no)) {
-      Modal.confirm({
-        title: '要員の削除',
-        content:
-          '当年度の稼働表行・割当・BUFFERも削除されますが、よろしいでしょうか。',
-        okText: '削除',
-        cancelText: 'キャンセル',
-        okButtonProps: { danger: true },
-        onOk: doDelete,
-      });
+    if (!no || !isExisting) return;
+
+    // 削除確認ダイアログを開くだけ（周割当件数の事前取得は行わない）
+    setDeleteTarget({ employeeNo: no, name: name.trim() });
+  };
+
+  /** 削除確認ダイアログで「削除」を押したときの実処理 */
+  const handleDeleteConfirmed = async () => {
+    if (!deleteTarget) return;
+    const { employeeNo: no } = deleteTarget;
+    setDeleting(true);
+    let result: PersonnelDeleteResponse;
+    try {
+      result = await deletePersonnel(no, year);
+    } catch (e) {
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t('E_KADOU_040')));
+      }
       return;
+    } finally {
+      setDeleting(false);
     }
-    doDelete();
+    // 画面側（App の要員一覧）にも反映する
+    onDelete(no);
+    handleReset();
+    setDeleteTarget(null);
+    message.success(
+      result.deletedWeeklyCount > 0
+        ? t('I_KADOU_035', [no, result.deletedWeeklyCount])
+        : t('I_KADOU_010', [no]),
+    );
+    // 人数の再取得は削除結果に影響しない（失敗しても削除成功の表示を維持する）
+    void reloadPersonnelCount().catch(() => undefined);
   };
 
   /**
-   * 社員番号で要員情報を表示する。
-   * マスタに存在しない場合は、新規追加するか確認する。
+   * 社員番号で要員情報を表示する（バックエンド API 経由）。
+   * GET /api/kadou/personnel/{employeeNo}/{year}
+   * マスタに存在しない場合（404）は「未登録です」のメッセージを出すだけにする
+   * （確認ダイアログ・追加／キャンセルの操作は行わない）。
    */
-  const handleLookup = (rawNo: string) => {
+  const handleLookup = async (rawNo: string) => {
     const no = rawNo.trim();
     if (!no) {
-      message.warning('社員番号を入力してください。');
+      showInputProblem(t('E_KADOU_030'));
+      return;
+    }
+    // 形式チェック（5 桁の半角数字）。NG の場合は検索しない
+    if (!/^[0-9]{1,5}$/.test(no)) {
+      showInputProblem(t('E_KADOU_031'));
       return;
     }
 
-    const master = masterByNo.get(no);
-    if (master) {
-      // 既存の要員 → 役割・名前・所属 を表示する
-      setEmployeeNo(no);
-      setRole(master.role);
-      setName(master.name);
-      setDeptId(master.departmentId || undefined);
-      setConfirmedNo('');
-      message.success(`社員番号「${no}」の要員情報を表示しました。`);
-      return;
-    }
+    setSearching(true);
+    try {
+      const info = await fetchPersonnelInfo(no, year);
 
-    // 存在しない社員番号 → 追加するか確認する
-    setEmployeeNo(no);
-    Modal.confirm({
-      title: '社員番号が存在しません',
-      content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
-      okText: '追加する',
-      cancelText: 'キャンセル',
-      onOk: () => {
-        setRole('');
-        setName('');
-        setDeptId(undefined);
-        setConfirmedNo(no);
-        message.info(
-          `社員番号「${no}」を新規追加します。役割・名前・所属を入力してください。`,
-        );
-      },
-    });
-  };
-
-  /** 要員一覧へ反映する（追加／更新。画面遷移はしない） */
-  const save = (no: string, isNew: boolean) => {
-    onSubmit(
-      buildPersonnelSaveValues(
-        {
-          employeeNo: no,
-          name: name.trim(),
-          role: role.trim() || '要員',
-          departmentId: deptId,
-        },
-        isNew,
-      ),
-    );
-    message.success(
-      isNew
-        ? `社員番号「${no}」の要員情報を追加しました（モック）。`
-        : `社員番号「${no}」の要員情報を更新しました（モック）。`,
-    );
-    handleReset();
-  };
-
-  /** 登録（追加／更新）。未確認の新規社員番号は追加確認を行う */
-  const handleSubmit = () => {
-    const no = employeeNo.trim();
-    if (!no) {
-      message.warning('社員番号を入力してください。');
-      return;
-    }
-    if (!name.trim()) {
-      message.warning('名前を入力してください。');
-      return;
-    }
-
-    const master = masterByNo.get(no);
-
-    // 既存の要員 → 所属が未設定なら保存できない
-    if (master) {
-      if (hasMissingDepartment(master)) {
-        message.error(
-          '所属が未設定のため保存できません。一括読み込みで所属を設定してください。',
-        );
+      // 既存の要員 → 役割・名前・所属 を入力欄へ反映する
+      setEmployeeNo(info.employeeNo || no);
+      setRole(info.role ?? '');
+      setName(info.name ?? '');
+      // 所属は部門マスタの ID で管理するため、部門名から ID へ変換する
+      const deptId = info.department
+        ? deptIdByName.get(info.department)
+        : undefined;
+      setDeptId(deptId);
+      // 検索で DB に存在したことを記録する（ボタンが「更新する」＋削除表示になる）
+      setVerifiedNo(no);
+      setVerifiedExists(true);
+      // 検索で存在が確認できたので所属は非活性（変更不可）にする
+      setDeptLocked(true);
+      // 検索成功時は、入力欄の値が DB の値に置き換わっている。
+      // 注意：検索は入力チェック（形式）だけを行い、必須チェックは保存時に弾窗で出す。
+      // 変更あり判定用に、検索時点の値をスナップショットしておく
+      setOriginal({
+        name: (info.name ?? '').trim(),
+        role: (info.role ?? '').trim() || '要員',
+        deptId,
+      });
+      message.success(t('I_KADOU_005', [no]));
+    } catch (e) {
+      if (e instanceof PersonnelNotFoundError) {
+        // 該当なし（404）→ 確認ダイアログは表示せず、メッセージだけを出す。
+        // 所属は DB に存在しない社員の値なので解除し、新規登録できる状態にする
+        // （ボタンは「保存する」になる）。
+        Modal.confirm({
+            title: '社員番号が存在しません',
+            content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
+            okText: '追加する',
+            cancelText: 'キャンセル',
+            onOk: () => {
+                setVerifiedNo('');
+                setVerifiedExists(false);
+                setDeptLocked(false);
+                setDeptId(undefined);
+                setOriginal(null);
+                message.info(
+                   `社員番号「${no}」を新規追加します。役割・名前・所属を入力してください。`,
+                );
+            },
+        })
         return;
       }
-      save(no, false);
-      return;
+      // DB 接続不可などのシステムエラー → 「未登録」と誤表示せず、エラーを明示する
+      setVerifiedNo('');
+      setVerifiedExists(false);
+      setDeptLocked(false);
+      setOriginal(null);
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t('E_KADOU_041')));
+      }
+    } finally {
+      setSearching(false);
     }
-
-    // 新規の要員 → 所属は必須
-    if (!deptId) {
-      message.warning('所属を選択してください。');
-      return;
-    }
-    if (!departmentExists(departments, deptId)) {
-      message.error('選択した所属は部門マスタに存在しません。');
-      return;
-    }
-
-    // 確認済みの新規社員番号 → そのまま追加する
-    if (confirmedNo === no) {
-      save(no, true);
-      return;
-    }
-
-    // 未確認の新規社員番号 → 追加確認を行う
-    Modal.confirm({
-      title: '社員番号が存在しません',
-      content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
-      okText: '追加する',
-      cancelText: 'キャンセル',
-      onOk: () => {
-        setConfirmedNo(no);
-        save(no, true);
-      },
-    });
   };
 
-  /** 一括読み込み：社員情報ファイル（Excel / CSV）を解析してプレビューを表示する */
+  /** 要員を DB へ保存する（新規追加／更新。画面遷移はしない） */
+  const save = async (no: string, isNew: boolean) => {
+    // 入力チェック（最初の不備 1 件だけを弾窗で知らせる）
+    const problem = findFirstInputProblem({ requireDepartment: true });
+    if (problem) {
+      showInputProblem(problem);
+      return;
+    }
+    // 所属は必須（上のチェックで保証済み。TS の型絞り込み用に再確認する）
+    if (!deptId) return;
+    const selectedDeptId = deptId;
+
+    setSaving(true);
+    try {
+      await savePersonnel(
+        no,
+        year,
+        {
+          name: name.trim(),
+          departmentId: selectedDeptId,
+          role: role.trim() || '要員',
+        },
+        operatorId,
+      );
+
+      // 画面側（App の要員一覧）にも反映する
+      onSubmit({
+        employeeNo: no,
+        name: name.trim(),
+        departmentId: selectedDeptId,
+        role: role.trim() || '要員',
+      });
+
+      // 保存できたので「DB に存在する社員番号」として記録する
+      // （入力欄はクリアせず、そのまま「更新する」「削除する」が使える状態にする）
+      setEmployeeNo(no);
+      setVerifiedNo(no);
+      setVerifiedExists(true);
+      // 登録済みになったため所属は非活性にする（変更は稼働表の「異動」で行う）
+      setDeptLocked(true);
+      // 保存後の値を新しい基準値にする（次回の「変更なし」判定用）
+      setOriginal({
+        name: name.trim(),
+        role: role.trim() || '要員',
+        deptId,
+      });
+
+      message.success(
+        isNew ? t('I_KADOU_011', [no]) : t('I_KADOU_012', [no]),
+      );
+      await reloadPersonnelCount();
+    } catch (e) {
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t('E_KADOU_042')));
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /**
+   * 登録（追加／更新）。
+   *
+   * NOTE: 「DB に存在するか」は state の履歴に頼らず、送信時に必ず DB を引き直す。
+   *       （入力内容を変えた直後に state が古いままだと、誤って更新扱いになるため）
+   */
+  const handleSubmit = async () => {
+    const no = employeeNo.trim();
+    // 入力チェック（最初の不備 1 件だけを弾窗で知らせる）
+    // 所属は必須（登録済みの要員は所属変更不可のため対象外）
+    const problem = findFirstInputProblem({
+      requireDepartment: !isExisting,
+    });
+    if (problem) {
+      showInputProblem(problem);
+      return;
+    }
+
+    // --- 送信時点の DB の状態を必ず確認する ---
+    setSaving(true);
+    let existing: Awaited<ReturnType<typeof fetchPersonnelInfo>> | null = null;
+    try {
+      existing = await fetchPersonnelInfo(no, year);
+    } catch (e) {
+      // 404（存在しない）だけを「存在しない」として扱う。
+      // DB 接続不可などのシステムエラーを新規追加として扱うと、
+      // 誤った追加・上書きが発生するため、必ず中断する。
+      if (!(e instanceof PersonnelNotFoundError)) {
+        setSaving(false);
+        if (!notifySystemError(e)) {
+          message.error(apiErrorMessage(e, t('E_KADOU_043')));
+        }
+        return;
+      }
+      existing = null;
+    } finally {
+      setSaving(false);
+    }
+
+    if (existing) {
+      // DB に既に存在する → 変更が無ければそのまま終了する
+      const savedDeptId =
+        (existing.department
+          ? deptIdByName.get(existing.department)
+          : undefined) ?? undefined;
+      // NOTE: 登録済みの要員は所属を変更できないため、所属は比較対象に含めない
+      const noChange =
+        name.trim() === (existing.name ?? '').trim() &&
+        (role.trim() || '要員') === ((existing.role ?? '').trim() || '要員');
+
+      if (noChange) {
+        // 入力内容を DB の値に揃えて「検索済み」状態に戻す
+        setVerifiedNo(no);
+        setVerifiedExists(true);
+        // DB に存在する要員は所属を変更できない
+        setDeptLocked(true);
+        setOriginal({
+          name: (existing.name ?? '').trim(),
+          role: (existing.role ?? '').trim() || '要員',
+          deptId: savedDeptId,
+        });
+        Modal.info({
+          title: '変更内容がありません',
+          content: t('I_KADOU_039', [no]),
+          okText: '閉じる',
+        });
+        return;
+      }
+    }
+
+    if (existing) {
+      // DB に既に存在する → 更新してよいか確認する
+      //
+      // NOTE: 「検索済み（更新／削除ボタンが出る）」状態への切り替えは
+      //       OK（更新する）を押したときだけ行う。ここで先に確定させると、
+      //       キャンセルしても更新モードのまま残ってしまうため。
+      Modal.confirm({
+        title: '社員番号は既に登録されています',
+        content: t('W_KADOU_034', [no, existing.name ?? '']),
+        okText: '更新する',
+        cancelText: 'キャンセル',
+        onOk: () => {
+          // DB の状態を検証結果として確定させる
+          setVerifiedNo(no);
+          setVerifiedExists(true);
+          setDeptLocked(true);
+          // 入力中の所属が未選択なら、DB の所属を引き継ぐ
+          if (!deptId && existing?.department) {
+            const dept = deptIdByName.get(existing.department);
+            if (dept) setDeptId(dept);
+          }
+          void save(no, false);
+        },
+        // キャンセル：初期の登録（新規追加）状態を維持する。
+        //         入力欄の内容と赤枠表示はそのまま残す。
+        onCancel: () => {
+          setVerifiedNo('');
+          setVerifiedExists(false);
+          setDeptLocked(false);
+          setOriginal(null);
+          setSaving(false);
+        },
+      });
+      return;
+    }
+
+    // DB に存在しない（existing === null）
+    //
+    // NOTE: 更新モード（「更新する」ボタンが表示されている状態）で DB から消えている
+    //       場合、他の利用者によって削除された可能性がある。このまま新規追加すると
+    //       意図せずレコードが復活してしまうため、削除ボタンと同じ「見つかりません」
+    //       エラーを表示して中止する（勝手に追加しない）。
+    if (isExisting) {
+      message.error(t('I_KADOU_006', [no]));
+      setVerifiedNo('');
+      setVerifiedExists(false);
+      setDeptLocked(false);
+      setOriginal(null);
+      return;
+    }
+
+    // 新規登録モードで DB に存在しない → 確認ダイアログは出さず、そのまま新規追加する
+    // （存在しない場合は「保存する」ボタンでの新規登録が既定の動作）
+    setVerifiedNo(no);
+    setVerifiedExists(false);
+    void save(no, true);
+  };
+
+  /**
+   * 一括読み込み：社員情報ファイル（Excel / CSV）を解析し、
+   * バックエンドで事前検証（dryRun）してからプレビューを表示する。
+   */
   const handleImportFile = async (file: File) => {
     setImporting(true);
     try {
-      const result = await parsePersonnelFile(file);
-      if (result.rows.length === 0) {
-        message.error(
-          `一括読み込み：取り込める社員情報がありませんでした（${file.name}）。`,
-        );
+      const parsed = await parsePersonnelFile(file);
+      if (parsed.rows.length === 0) {
+        message.error(t('E_KADOU_048', [file.name]));
         return;
       }
+
       setImportFileName(file.name);
-      setImportSource(result.source);
-      setImportRows(result.rows);
-      setImportWarnings(result.warnings);
+      setImportSource(parsed.source);
+      setImportWarnings(parsed.warnings);
+
+      // E 列（所属部門）× N 列（労働関係所属地）で部門マスタを照合し、所属を確定する
+      const resolved = parsed.rows.map(resolveImportDepartment);
+
+      // 事前検証（DB へは書き込まない）
+      const apiRows = toApiRows(resolved);
+      let check: PersonnelImportApiResult;
+      try {
+        check = await importPersonnelRows(year, apiRows, {
+          dryRun: true,
+          opUser: operatorId,
+        });
+        setImportCheck(check);
+        setImportRows(resolved);
+      } catch (e) {
+        if (e instanceof PersonnelImportAbortedError) {
+          // 409 = ファイル全体中止。ここではダイアログを出さず、プレビューを開いて
+          // 「取り込む」押下時に不備をまとめて確認させる。
+          // バックエンドの不備メッセージは解析時の警告に合流させて一覧表示する。
+          const backendWarnings = e.result.warnings;
+          setImportCheck(e.result);
+          setImportWarnings((prev) => [
+            ...new Set([...prev, ...backendWarnings]),
+          ]);
+          setImportRows(resolved);
+          return;
+        }
+        throw e;
+      }
     } catch (e) {
-      message.error(
-        e instanceof Error
-          ? `一括読み込みに失敗しました：${e.message}`
-          : '一括読み込みに失敗しました。',
-      );
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t('E_KADOU_044')));
+      }
     } finally {
       setImporting(false);
     }
@@ -297,84 +804,210 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   /** 一括読み込み：プレビューを閉じる */
   const handleImportCancel = () => {
     setImportRows(null);
+    setImportCheck(null);
     setImportWarnings([]);
     setImportFileName('');
     setImportSource('');
   };
 
-  /** 一括読み込み：所属の解決エラー（1 件でもあれば取り込まない） */
-  const importDepartmentErrors = useMemo(() => {
-    if (!importRows) return [];
-    const errors: string[] = [];
-    importRows.forEach((row) => {
-      const isNew = !masterByNo.has(row.employeeNo);
-      const departmentName = row.department.trim();
-      if (departmentName === '') {
-        if (isNew) {
-          errors.push(`社員番号 ${row.employeeNo}：新規社員は所属が必須です`);
-        }
-        return;
-      }
-      if (resolveDepartmentIdByName(departments, departmentName) === null) {
-        errors.push(
-          `社員番号 ${row.employeeNo}：所属「${departmentName}」が部門マスタに存在しないか、同名部門が複数あります`,
-        );
-      }
-    });
-    return errors;
-  }, [departments, importRows, masterByNo]);
-
-  /** 一括読み込み：プレビュー内容で要員一覧（モック DB）を上書きする */
-  const handleImportConfirm = () => {
+  /**
+   * 一括読み込み：プレビュー内容をバックエンドへ送信して DB を更新する。
+   * 既存データと重複がある場合は「上書き」を指定して送信する。
+   */
+  const handleImportConfirm = async () => {
     if (!importRows) return;
-    if (importDepartmentErrors.length > 0) {
-      message.error(
-        '所属が解決できない行があるため取り込みできません。内容を修正してください。',
-      );
+    // ファイル内に社員番号の重複がある → どちらを正とするか決められないため
+    // ファイル全体を中止する（项目管理画面と同じ扱い）
+    if (importAborted) {
+      message.error(t('W_KADOU_010'));
       return;
     }
-    const { added, updated } = countPersonnelImport(personnel, importRows);
-    onImport(importRows);
-    message.success(
-      `社員情報を一括読み込みしました：追加 ${added} 件 / 上書き ${updated} 件（モック）。`,
-    );
-    if (importWarnings.length > 0) {
-      message.warning(
-        `取り込まなかった行が ${importWarnings.length} 件あります（${importWarnings[0]}${
-          importWarnings.length > 1 ? ' ほか' : ''
-        }）。`,
-      );
+    // 不備が 1 件でもあれば取り込まない（プレビュー画面で「取り込む」を無効化済み）
+    if (importProblems.length > 0) return;
+    const hasDuplicates = (importCheck?.duplicated ?? 0) > 0;
+    setSubmittingImport(true);
+    try {
+      // 年度 + 社員番号で判定し、存在すれば更新・なければ追加する（バックエンド側で実施）
+      const result = await importPersonnelRows(year, toApiRows(importRows), {
+        overwrite: hasDuplicates,
+        opUser: operatorId,
+      });
+
+      // 画面側（App の要員一覧）にも反映する
+      onImport(importRows);
+
+      // 取り込み結果（新規・更新の件数）を明示する
+      Modal.success({
+        title: '一括読み込みが完了しました',
+        okText: '閉じる',
+        content: (
+          <Space size='large' wrap>
+            <Text>
+              新規{' '}
+              <Text strong style={{ color: '#389e0d' }}>
+                {result.added}
+              </Text>{' '}
+              件
+            </Text>
+            <Text>
+              更新{' '}
+              <Text strong style={{ color: '#d48806' }}>
+                {result.updated}
+              </Text>{' '}
+              件
+            </Text>
+            {result.skipped > 0 && (
+              <Text>
+                スキップ{' '}
+                <Text strong style={{ color: '#cf1322' }}>
+                  {result.skipped}
+                </Text>{' '}
+                件
+              </Text>
+            )}
+          </Space>
+        ),
+      });
+
+      const warnings = [...importWarnings, ...result.warnings];
+      if (result.skipped > 0 && warnings.length === 0) {
+        warnings.push(t('I_KADOU_037', [result.skipped]));
+      }
+      if (warnings.length > 0) {
+        message.warning(
+          t('I_KADOU_036', [
+            warnings.length,
+            warnings[0],
+            warnings.length > 1 ? ' ほか' : '',
+          ]),
+        );
+      }
+
+      // 取り込み後の登録要員数を取り直す
+      await reloadPersonnelCount();
+      handleImportCancel();
+    } catch (e) {
+      if (e instanceof PersonnelImportAbortedError) {
+        message.error(e.message);
+        return;
+      }
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e, t('E_KADOU_044')));
+      }
+    } finally {
+      setSubmittingImport(false);
     }
-    handleImportCancel();
   };
 
-  /** 一括読み込み：追加／上書きの件数 */
-  const importCounts = useMemo(
-    () =>
-      importRows
-        ? countPersonnelImport(personnel, importRows)
-        : { added: 0, updated: 0 },
-    [personnel, importRows],
-  );
+  /**
+   * 一括読み込み：ファイル内で重複している行（同じ社員番号が 2 行以上）。
+   *
+   * NOTE: バックエンドの結果（fileDuplicateLines / groups）を優先するが、
+   *       バックエンドが未対応・未反映（aborted でも行番号が空）の場合に
+   *       備えて、常に画面側でも検出しておく。行番号は「社員番号の重複」
+   *       という同一基準で判定するため、両者の結果は一致する。
+   */
+  const importFileDuplicates = useMemo(() => {
+    const empty = { lines: new Set<number>(), groups: [] as number[][] };
+    if (!importRows || importRows.length === 0) return empty;
 
-  /** 一括読み込み：プレビュー表の列 */
-  const importColumns: TableColumnsType<PersonnelImportRow> = [
-    {
-      title: '区分',
-      key: 'kind',
-      width: 72,
-      render: (_, row) =>
-        masterByNo.has(row.employeeNo) ? (
-          <Tag color='gold'>上書き</Tag>
-        ) : (
-          <Tag color='green'>追加</Tag>
-        ),
-    },
-    { title: '社員番号', dataIndex: 'employeeNo', key: 'employeeNo', width: 110 },
-    { title: '名前', dataIndex: 'name', key: 'name', width: 140 },
-    { title: '役割', dataIndex: 'role', key: 'role', width: 100 },
-    { title: '所属', dataIndex: 'department', key: 'department', width: 130 },
-  ];
+    // 画面側で検出（社員番号が同じ行を 2 行以上まとめる）
+    // NOTE: 行番号は「プレビュー表での行番号」（row.line）を使う。
+    //       バックエンドが返す fileDuplicateLines（こちらもプレビュー行番号）と
+    //       比較できるよう、必ず row.line を使う。
+    const grouped = new Map<string, number[]>();
+    importRows.forEach((r, i) => {
+      const key = (r.employeeNo ?? '').trim();
+      if (!key) return;
+      const lineNo = r.line ?? i + 1;
+      const list = grouped.get(key) ?? [];
+      list.push(lineNo);
+      grouped.set(key, list);
+    });
+    const localGroups = Array.from(grouped.values())
+      .filter((list) => list.length > 1)
+      .sort((a, b) => a[0] - b[0]);
+    const local = {
+      lines: new Set(localGroups.flat()),
+      groups: localGroups,
+    };
+
+    // バックエンドが行番号を返していればそちらを優先（行番号はプレビュー行番号）
+    const fromApi = importCheck?.fileDuplicateLines;
+    if (fromApi && fromApi.length > 0) {
+      return {
+        lines: new Set(fromApi),
+        groups: (importCheck?.fileDuplicateGroups ?? []).map((g) => [...g]),
+      };
+    }
+    return local;
+  }, [importRows, importCheck]);
+
+  /**
+   * 一括読み込み：ファイル内重複により全体中止か。
+   * バックエンドが中止を返した場合に加え、画面側でファイル内重複を
+   * 検出した場合も中止扱いにする（1 件も登録しない）。
+   */
+  const importAborted =
+    importCheck?.aborted === true || importFileDuplicates.lines.size > 0;
+
+  /**
+   * 一括読み込み：新規／更新の予定件数。
+   *
+   * NOTE: 件数はファイルの全行から数える（不備のある行も含む）。
+   *       dryRun の added / updated は「取り込める行」だけを数えるため、
+   *       不備があると 0 件になってしまう。既存データと一致する社員番号
+   *       （duplicatedEmployeeNos）を更新、それ以外を新規として数える。
+   */
+  const importCounts = useMemo(() => {
+    const rows = importRows ?? [];
+    const updated = rows.filter((r) =>
+      importDuplicatedNos.has(r.employeeNo),
+    ).length;
+    return { added: Math.max(0, rows.length - updated), updated };
+  }, [importRows, importDuplicatedNos]);
+
+  /**
+   * 一括読み込み：取り込めない内容（1 件でもあれば取り込み不可）。
+   *
+   *   1) ファイル解析時の警告（必須項目の空欄など）
+   *   2) 桁数・半角チェック（画面上の入力欄と同じ制限）
+   *   3) 所属が未確定の行（E 列×N 列が部門マスタに一致しない）
+   *   4) ファイル内の社員番号重複（どちらを正とするか決められない）
+   *
+   * NOTE: 既存データと重複する行（＝上書き）は所属を更新しないため、
+   *       所属未確定でも取り込みは止めない。
+   */
+  const importProblems = useMemo(() => {
+    if (!importRows) return [] as string[];
+    const problems: string[] = [
+      ...importWarnings,
+      ...validatePersonnelImportRows(importRows),
+    ];
+
+    // 新規追加行は所属が必須。既存データの上書き行は所属を更新しないので不要
+    importRows.forEach((r, index) => {
+      if (r.departmentId) return;
+      if (importDuplicatedNos.has(r.employeeNo)) return;
+      if (importFileDuplicates.lines.has(r.line ?? index + 1)) return;
+      problems.push(
+        `${r.line ? `${r.line}行目：` : ''}社員番号「${r.employeeNo}」の所属を特定できません（所属部門「${
+          r.departmentAlias ?? ''
+        }」× 所属地「${r.workLocation ?? ''}」が部門マスタと一致しません）`,
+      );
+    });
+
+    // NOTE: 「入力内容に不備が N 件あります」のような全体のまとめ文言は出さない。
+    //       不備の内容は行ごとのメッセージ（バックエンド／画面の警告）で表示する。
+
+    // 解析時の警告とバックエンドの不備が同じ内容のことがあるため重複を除く
+    return Array.from(new Set(problems));
+  }, [
+    importRows,
+    importWarnings,
+    importDuplicatedNos,
+    importFileDuplicates,
+  ]);
 
   return (
     <div className='screen-page'>
@@ -423,8 +1056,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         title='要員情報'
         className='screen-card'
         extra={
-          <Text type='secondary'>現在の登録要員数：{personnel.length} 名</Text>
+          <Text type='secondary'>
+            現在の登録要員数：{personnelCount === null ? '-' : personnelCount} 名
+          </Text>
+          
         }
+        
       >
         <Space
           direction='vertical'
@@ -437,31 +1074,26 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
               <Input
                 placeholder='例：10001'
                 value={employeeNo}
-                maxLength={10}
-                onChange={(e) => {
-                  setEmployeeNo(e.target.value);
-                  // 表示中の社員番号が変わったら「追加確認済み」を解除する
-                  setConfirmedNo('');
-                  // 別の社員の所属を引き継がないようにクリアする
-                  setDeptId(undefined);
-                }}
-                onPressEnter={() => handleLookup(employeeNo)}
+                maxLength={INPUT_LIMITS.employeeNo}
+                onChange={(e) => handleEmployeeNoChange(e.target.value)}
+                onPressEnter={() => void handleLookup(employeeNo)}
               />
               <Button
                 icon={<SearchOutlined />}
-                onClick={() => handleLookup(employeeNo)}
+                loading={searching}
+                onClick={() => void handleLookup(employeeNo)}
               >
                 検索
               </Button>
             </Space.Compact>
           </div>
           <div>
-            <div className='form-label'>役割</div>
+            <div className='form-label'>役割（必須）</div>
             <Input
               placeholder='例：T11E03'
               value={role}
-              maxLength={30}
-              onChange={(e) => setRole(e.target.value)}
+              maxLength={INPUT_LIMITS.role}
+              onChange={(e) => handleRoleChange(e.target.value)}
             />
           </div>
           <div>
@@ -469,49 +1101,58 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
             <Input
               placeholder='例：山田 花子'
               value={name}
-              maxLength={30}
-              onChange={(e) => setName(e.target.value)}
+              maxLength={INPUT_LIMITS.name}
+              onChange={(e) => handleNameChange(e.target.value)}
               onPressEnter={handleSubmit}
             />
           </div>
           <div>
-            <div className='form-label'>所属</div>
-            {isExisting ? (
-              <>
-                <Input
-                  value={
-                    masterByNo.get(employeeNo.trim())?.departmentId
-                      ? departmentLabelOf(
-                          departments,
-                          masterByNo.get(employeeNo.trim())?.departmentId ?? '',
-                        )
-                      : '（未設定）'
-                  }
-                  disabled
-                />
-                <Text type='secondary' className='personnel-import-hint'>
-                  所属は稼働表の「異動」でのみ変更できます。
+            <div className='form-label'>所属（必須）</div>
+            {/*
+              検索（または社員番号変更時の自動検索）で DB に存在した要員は
+              所属の変更を禁止してグレーアウトする。
+              DB に存在しない社員番号の場合は、新規登録のため選択できる。
+            */}
+            <Select
+              placeholder={loadingDepartments ? '所属を読み込み中...' : '所属を選択'}
+              value={deptId}
+              onChange={handleDeptChange}
+              loading={loadingDepartments}
+              notFoundContent={
+                loadingDepartments ? '読み込み中...' : '部門が登録されていません'
+              }
+              options={departments.map((d) => ({
+                value: d.departmentId,
+                label: departmentLabelOf(departments, d.departmentId),
+              }))}
+              disabled={deptLocked}
+              style={{ width: '100%' }}
+            />
+            {!deptLocked &&
+              !loadingDepartments &&
+              departments.length === 0 && (
+                <Text
+                  type='danger'
+                  style={{ fontSize: 12, marginTop: 4, display: 'block' }}
+                >
+                  {departmentsError
+                    ? t('E_KADOU_036')
+                    : t('E_KADOU_037')}
                 </Text>
-              </>
-            ) : (
-              <Select
-                placeholder='所属を選択'
-                value={deptId}
-                onChange={(v?: string) => setDeptId(v)}
-                options={departments.map((d) => ({
-                  value: d.departmentId,
-                  label: departmentLabelOf(departments, d.departmentId),
-                }))}
-                style={{ width: '100%' }}
-              />
+              )}
+            {deptLocked && (
+              <Text type='secondary' style={{ fontSize: 12 }}>
+                所属は稼働表の「異動」でのみ変更できます。
+              </Text>
             )}
           </div>
 
           <Space wrap>
             <Button
-              type='primary'
+              type={isExisting && !isDirty ? 'default' : 'primary'}
               icon={<CheckOutlined />}
-              onClick={handleSubmit}
+              loading={saving}
+              onClick={() => void handleSubmit()}
             >
               {isExisting ? '更新する' : '保存する'}
             </Button>
@@ -527,87 +1168,111 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         </Space>
       </Card>
 
-      {/* 一括読み込み：プレビュー（内容を確認してから上書きする） */}
+      {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
       <Modal
         open={importRows !== null}
         title='社員情報の一括読み込み'
-        okText='上書きする'
-        cancelText='キャンセル'
-        onOk={handleImportConfirm}
+        okText='取り込む'
+        cancelText='中止'
+        confirmLoading={submittingImport}
+        okButtonProps={{
+          // 中止（ファイル内重複など）の場合は 1 件も取り込めないため押せないようにする
+          disabled: importProblems.length > 0 || importAborted,
+        }}
+        onOk={() => void handleImportConfirm()}
         onCancel={handleImportCancel}
-        okButtonProps={{ disabled: importDepartmentErrors.length > 0 }}
-        width={760}
+        width={560}
       >
         {importRows && (
           <Space direction='vertical' style={{ width: '100%' }} size='middle'>
-            <Alert
-              type='warning'
-              showIcon
-              message='既存の要員情報を上書きします'
-              description={`${importFileName}（${importSource}）を読み込みました。同じ社員番号の要員は 名前・役割・所属 を上書きし（所属列が空欄なら現在の所属を保持）、Excel に無い要員はそのまま残します。`}
-            />
+            <Text type='secondary'>
+              {importFileName}（{importSource}）
+            </Text>
             <Space size='large' wrap>
               <Text>
-                対象 <Text strong>{importRows.length}</Text> 件
+                総件数 <Text strong>{importRows.length}</Text> 件
               </Text>
               <Text>
-                追加{' '}
+                新規予定{' '}
                 <Text strong style={{ color: '#389e0d' }}>
                   {importCounts.added}
                 </Text>{' '}
                 件
               </Text>
               <Text>
-                上書き{' '}
+                更新予定{' '}
                 <Text strong style={{ color: '#d48806' }}>
                   {importCounts.updated}
                 </Text>{' '}
                 件
               </Text>
             </Space>
-            {importDepartmentErrors.length > 0 && (
+
+            {importProblems.length > 0 ? (
+              // NOTE: 「不備が N 件あります」のようなまとめ文言は出さず、
+              //       行ごとのエラー内容だけを表示する。
               <Alert
                 type='error'
                 showIcon
-                message={`所属を解決できない行：${importDepartmentErrors.length} 件`}
                 description={
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
-                    {importDepartmentErrors.slice(0, 5).map((error) => (
-                      <li key={error}>{error}</li>
-                    ))}
-                    {importDepartmentErrors.length > 5 && (
-                      <li>ほか {importDepartmentErrors.length - 5} 件</li>
-                    )}
-                  </ul>
+                  <div style={{ maxHeight: 300, overflow: 'auto' }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {importProblems.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                    </ul>
+                    <Text
+                      type='danger'
+                      style={{
+                        display: 'block',
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: '1px solid #f0f0f0',
+                        fontSize: 12,
+                      }}
+                    >
+                      ファイルを修正してから、もう一度取り込んでください（このままでは取り込めません）。
+                    </Text>
+                  </div>
                 }
               />
-            )}
-            {importWarnings.length > 0 && (
+            ) : (
               <Alert
-                type='error'
+                type='info'
                 showIcon
-                message={`取り込まなかった行：${importWarnings.length} 件`}
+                message='取り込み可能です'
                 description={
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
-                    {importWarnings.slice(0, 5).map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                    {importWarnings.length > 5 && (
-                      <li>ほか {importWarnings.length - 5} 件</li>
-                    )}
-                  </ul>
+                  importCounts.updated > 0
+                    ? `社員番号が既に登録されている行（${importCounts.updated} 件）は 名前・役割 を更新し（所属は変更しません）、残りの ${importCounts.added} 件は新規追加します。中止した場合は 1 件も反映されません。`
+                    : `「取り込む」を押すと ${importCounts.added} 件を DB に反映します。中止した場合は 1 件も反映されません。`
                 }
               />
             )}
-            <Table<PersonnelImportRow>
-              rowKey='employeeNo'
-              size='small'
-              columns={importColumns}
-              dataSource={importRows}
-              pagination={{ pageSize: 5, size: 'small', showSizeChanger: false }}
-            />
           </Space>
         )}
+      </Modal>
+
+      {/* 削除確認：対象の社員と、当年度の稼働データも削除される旨を表示する */}
+      <Modal
+        open={deleteTarget !== null}
+        title='要員の削除'
+        okText='削除'
+        cancelText='キャンセル'
+        okButtonProps={{ danger: true }}
+        confirmLoading={deleting}
+        onOk={() => void handleDeleteConfirmed()}
+        onCancel={() => {
+          setDeleteTarget(null);
+        }}
+        width={420}
+      >
+        <div>
+          <div style={{ marginBottom: 8, fontWeight: 600 }}>
+            社員番号「{deleteTarget?.employeeNo}」
+            {deleteTarget?.name ? `（${deleteTarget.name}）` : ''} を削除します。
+          </div>
+          {t('W_KADOU_036')}
+        </div>
       </Modal>
     </div>
   );
