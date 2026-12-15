@@ -478,6 +478,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
     const deptRows: JinanDept[] = [...departments, JINAN_ALL_LABEL];
     const rows: MetricRow[] = [];
     METRICS.forEach((m) => {
+      if (m.hidden) return; // 非表示の指標は行を作らない
       deptRows.forEach((departmentId, dIdx) => {
         /** 週キー → 値 */
         const values: Record<string, number> = {};
