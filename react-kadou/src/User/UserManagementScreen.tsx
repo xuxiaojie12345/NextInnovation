@@ -242,7 +242,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
       title: "所属部門",
       dataIndex: "departmentId",
       key: "departmentId",
-      width: 200,
+      width: 160,
       className: "dept-column",
       render: (v?: string) =>
         v && departmentExists(departments, v)
@@ -250,10 +250,10 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
           : "（全部門）",
     },
     {
-      title: "パスワード（モック）",
+      title: "パスワード",
       dataIndex: "password",
       key: "password",
-      width: 200,
+      width: 150,
       ellipsis: true,
     },
     {
@@ -391,12 +391,12 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <Button onClick={resetForm}>クリア</Button>
           </Space>
         </div>
-        <Text type="secondary" className="user-note">
+        {/* <Text type="secondary" className="user-note">
           ※
           部長は「所属部門」を設定すると、ログイン直後にその部門で絞り込まれます（未設定＝全部門）。
           所属部門が削除された場合は、保存時に「未設定（全ての部門）」になります。
           パスワードはモック表示です（実運用ではバックエンドで管理）。
-        </Text>
+        </Text> */}
       </Card>
 
       <Card
