@@ -308,22 +308,36 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
 
   /** 当年か（当年だけ「今週の集計」を出す） */
   const isCurrentYear = year === today.year();
+  /** 過年度か（当年より前の年度） */
+  const isPastYear = year < today.year();
 
   /** 年度末の週キー（12月31日を含む週の月曜 'YYYY-MM-DD'） */
   const yearEndWeekKey = useMemo(
     () => weekKeyOf(dayjs(`${year}-12-31`)),
     [year],
   );
+  /** 年度初めの週キー（1月1日を含む週の月曜 'YYYY-MM-DD'） */
+  const yearStartWeekKey = useMemo(
+    () => weekKeyOf(dayjs(`${year}-01-01`)),
+    [year],
+  );
 
   /**
-   * 集計基準週（月曜 'YYYY-MM-DD'）。
-   * 当年は今日を含む週、それ以外の年度は年度末の週。
+   * 集計基準週（月曜 'YYYY-MM-DD'）＝画面の初期表示の週。
+   *  - 当年    : 今日を含む週（当週）
+   *  - 過年度  : その年度の最終週（12月31日を含む週）
+   *  - 未来年度: その年度の初週（1月1日を含む週）
    * NOTE: この基準週はバックエンド（/stats/jinan?weekStartDate=...）へ
    *       明示的に渡すため、先に確定させる（weeks に依存しない）。
    */
   const currentWeekKey = useMemo(
-    () => (isCurrentYear ? weekKeyOf(today) : yearEndWeekKey),
-    [isCurrentYear, today, yearEndWeekKey],
+    () =>
+      isCurrentYear
+        ? weekKeyOf(today)
+        : isPastYear
+          ? yearEndWeekKey
+          : yearStartWeekKey,
+    [isCurrentYear, isPastYear, today, yearEndWeekKey, yearStartWeekKey],
   );
 
   /** 済南全社（対象部門の合計）の週次統計（保存済みの稼働表から算出） */
@@ -351,8 +365,8 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
 
   /**
    * 基準週（バックエンドへ渡す月曜 'YYYY-MM-DD'）。
-   * currentWeekKey は当年 = 当週 / それ以外 = 年度末週で常に確定しているため、
-   * そのまま使う。
+   * currentWeekKey は当年 = 当週 / 過年度 = 年度末週 / 未来年度 = 年度初週 で
+   * 常に確定しているため、そのまま使う。
    */
   const baseWeekKey = currentWeekKey;
 
