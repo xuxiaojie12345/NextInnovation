@@ -23,3 +23,10 @@
   font-size: 12px;
   white-space: pre-line;
 }
+
+/* 所属部門列：表头 + 单元格强制单行横向展示 */
+.user-management-table .dept-column,
+.user-management-table .dept-column .ant-table-cell {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+}

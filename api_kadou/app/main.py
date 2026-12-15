@@ -5,6 +5,7 @@ from app.api.personnel import router as personnel_router
 from app.api.department import router as department_router
 from app.core.settings import settings
 from app.api.login import router as login_router
+from app.api.user import router as user_router
 
 app = FastAPI(title="React-FastAPI-MySQL 后端")
 
@@ -22,6 +23,7 @@ app.include_router(api_v1_router)
 app.include_router(personnel_router)
 
 app.include_router(login_router)
+app.include_router(user_router)
 app.include_router(department_router)
 
 @app.get("/api/health")
