@@ -422,19 +422,37 @@ export function useExcelColumnFilters<T>(
   // 列キー → 選択値（未設定 = 絞り込みなし）
   const [selected, setSelected] = useState<Record<string, string[]>>({});
 
-  /** 列キー → 候補（defs に options が無ければ rows の値から作る） */
+  /**
+   * 列キー → 候補。
+   *
+   * Excel のオートフィルタと同じく、**他の列の絞り込み結果に追随する**
+   * （自分の列の絞り込み条件は除外して候補を作る）。
+   * 例: 「システム項目ID」で 1 件に絞り込むと、他の列の候補は
+   *     その 1 件に実際に存在する値だけになる。
+   * ※ defs に options が指定されている列は、その候補をそのまま使う。
+   */
   const optionsByKey = useMemo(() => {
     const map: Record<string, ExcelFilterOption[]> = {};
     defs.forEach((d) => {
-      map[d.key] =
-        d.options ??
-        buildFilterOptions(
-          rows.map((r) => d.valueOf(r)),
-          d.labelOf,
-        );
+      if (d.options) {
+        map[d.key] = d.options;
+        return;
+      }
+      // 自分以外の列の絞り込み条件を適用した行だけを候補の母集団にする
+      const baseRows = rows.filter((row) =>
+        defs.every(
+          (other) =>
+            other.key === d.key ||
+            matchesFilterValue(other.valueOf(row), selected[other.key] ?? []),
+        ),
+      );
+      map[d.key] = buildFilterOptions(
+        baseRows.map((r) => d.valueOf(r)),
+        d.labelOf,
+      );
     });
     return map;
-  }, [rows, defs]);
+  }, [rows, defs, selected]);
 
   /** 候補の値一覧（正規化・判定用） */
   const allValuesOf = useCallback(
