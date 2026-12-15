@@ -1,0 +1,114 @@
+/*
+ * Excel 式の列ヘッダーフィルタ（共通部品 ExcelColumnFilter のスタイル）
+ *
+ * ※ antd はカスタム filterDropdown の中身を .ant-table-filter-dropdown で包む。
+ *    この要素には antd 側で既定の最小幅が付き、内容が左に寄って見えることがある。
+ *    内側の .excel-filter を横幅いっぱい（100%）に広げて隙間を無くす。
+ */
+.ant-table-filter-dropdown {
+  padding: 0 !important;
+}
+
+.ant-table-filter-dropdown .excel-filter {
+  width: 100% !important;
+  min-width: 200px;
+}
+
+.excel-filter {
+  background: #fff;
+  border-radius: 6px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+
+.excel-filter-search {
+  padding: 0 8px;
+}
+
+/* 「xx」からフィルターをクリア */
+.excel-filter-clear {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 12px);
+  margin: 0 6px 2px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 4px;
+  background: #f5f5f5;
+  color: #333;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.excel-filter-clear:hover:not(:disabled) {
+  background: #e8e8e8;
+}
+
+.excel-filter-clear:disabled {
+  color: #bfbfbf;
+  cursor: not-allowed;
+}
+
+/* 漏斗 + ✕ の重ね表示（Excel の「フィルターをクリア」風） */
+.excel-filter-clear-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  font-size: 13px;
+}
+
+.excel-filter-clear-x {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  font-size: 9px;
+  color: #ff4d4f;
+  background: inherit;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+/* 無効時は ✕ もグレーにする（有効時のみ赤） */
+.excel-filter-clear:disabled .excel-filter-clear-x {
+  color: #bfbfbf;
+}
+
+.excel-filter-search-icon {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.excel-filter-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px 8px;
+}
+
+.excel-filter-row {
+  display: flex;
+  align-items: center;
+  padding: 2px 0;
+}
+
+.excel-filter-child {
+  padding-left: 18px;
+  border-left: 1px dotted #d9d9d9;
+  margin-left: 5px;
+}
+
+.excel-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid #f0f0f0;
+}

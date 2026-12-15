@@ -27,6 +27,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
+  ReloadOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import dayjs, { Dayjs } from "dayjs";
@@ -51,6 +52,10 @@ import {
   updateProject,
 } from "./Project.API";
 import { notifySystemError } from "../utils/systemError";
+import {
+  ExcelColumnFilterDef,
+  useExcelColumnFilters,
+} from "../components/ExcelColumnFilter";
 import { apiErrorMessage } from "../utils/errorMessage";
 import { messageInfo as t } from "../constants/messages";
 import "./ProjectManagementScreen.css";
@@ -380,9 +385,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const [loading, setLoading] = useState(false);
   // 保存（登録・修正）中フラグ
   const [saving, setSaving] = useState(false);
-  // 一覧の列ヘッダーフィルタ（有効稼働 / 教育かどうか）
-  const [validFilter, setValidFilter] = useState<string[]>([]);
-  const [educationFilter, setEducationFilter] = useState<string[]>([]);
+  // 一覧の表示ページ（絞り込みを変えたら 1 ページ目へ戻す）
+  const [tablePage, setTablePage] = useState(1);
   // 一括読み込み：プレビュー（null = ダイアログ非表示）
   const [importRows, setImportRows] = useState<ProjectImportRow[] | null>(null);
   // 一括読み込み：ファイル名 / 読み取り元 / 取り込まなかった行の警告
@@ -1038,6 +1042,64 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     }
   };
 
+  /**
+   * 一覧の列ヘッダーフィルタ（Excel 式）の定義。
+   * 列キーと「行から絞り込み用の値を取り出す関数」を並べる（候補は実データから自動生成）。
+   * ※ 画面に表示している文字をそのまま絞り込み値にする（Excel のオートフィルタと同じ）。
+   */
+  const projectFilterDefs = useMemo<ExcelColumnFilterDef<Project>[]>(
+    () => [
+      { key: "customer", valueOf: (p) => p.customer ?? "" },
+      { key: "caseName", valueOf: (p) => p.caseName ?? "" },
+      { key: "team", valueOf: (p) => p.team ?? "" },
+      { key: "subTeam", valueOf: (p) => p.subTeam ?? "" },
+      {
+        key: "abbr",
+        valueOf: (p) =>
+          buildProjectAbbr(p.customer, p.caseName, p.team, p.subTeam),
+      },
+      {
+        // 所属部門は画面の表示（部門名称）で絞り込む
+        key: "departmentId",
+        valueOf: (p) => {
+          if (!p.departmentId) return "";
+          const found = findDepartment(deptMaster, p.departmentId);
+          // 部門マスタに無い値は ID のまま表示している（赤字）ので、そのまま候補にする
+          if (!found) return p.departmentId;
+          return found.name || "";
+        },
+      },
+      { key: "validFlg", valueOf: (p) => (p.validFlg ? "有効" : "無効") },
+      {
+        key: "educationFlg",
+        valueOf: (p) => (p.educationFlg ? "教育" : "非教育"),
+      },
+      { key: "projectCode", valueOf: (p) => p.projectCode ?? "" },
+      { key: "name", valueOf: (p) => p.name ?? "" },
+      {
+        key: "projectId",
+        valueOf: (p) =>
+          p.projectId ? `pj-${String(p.projectId).padStart(5, "0")}` : "",
+      },
+    ],
+    [deptMaster],
+  );
+
+  // 一覧の列ヘッダーフィルタ（Excel 式：検索 / 全選 / 空白 / 確定・取消）
+  // ※ 絞り込み後の行（filteredRows）を Table へ渡して表示する
+  const {
+    filteredRows,
+    selected: selectedFilters,
+    hasActiveFilter,
+    clearAll: clearAllFilters,
+    columnFilterProps,
+  } = useExcelColumnFilters(projects, projectFilterDefs);
+
+  // 絞り込み条件が変わったら 1 ページ目へ戻す
+  useEffect(() => {
+    setTablePage(1);
+  }, [selectedFilters]);
+
   const columns: TableColumnsType<Project> = useMemo(
     () => [
       {
@@ -1045,18 +1107,21 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "customer",
         key: "customer",
         width: 140,
+        ...columnFilterProps("customer", "顧客"),
       },
       {
         title: "案件",
         dataIndex: "caseName",
         key: "caseName",
         width: 140,
+        ...columnFilterProps("caseName", "案件"),
       },
       {
         title: "チーム",
         dataIndex: "team",
         key: "team",
         width: 100,
+        ...columnFilterProps("team", "チーム"),
         // NOTE: DB にある値をそのまま表示する。
         //       "-" はそのまま "-"、空値 / NULL は何も表示しない。
         render: (v: string) => v ?? "",
@@ -1066,6 +1131,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "subTeam",
         key: "subTeam",
         width: 110,
+        ...columnFilterProps("subTeam", "Subチーム"),
         // NOTE: 同上。空値 / NULL は何も表示しない。
         render: (v: string) => v ?? "",
       },
@@ -1074,6 +1140,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "abbr",
         key: "abbr",
         width: 240,
+        ...columnFilterProps("abbr", "略称"),
         // NOTE: サーバーが返す abbr に依存せず、画面の行データから毎回組み立てる。
         //       （古い略称が DB/キャッシュに残っていても「顧客・案件・-・-」を出さない）
         render: (_v: string, row: Project) => (
@@ -1092,6 +1159,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "departmentId",
         key: "departmentId",
         width: 140,
+        ...columnFilterProps("departmentId", "所属部門"),
         // 一覧は部門マスタ（jn_department_master）の「部門名称（department_name）」を表示する
         render: (v: string) => {
           if (!v) return <Text type="secondary">－</Text>;
@@ -1108,13 +1176,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "validFlg",
         key: "validFlg",
         width: 110,
-        filters: [
-          { text: "有効", value: "valid" },
-          { text: "無効", value: "invalid" },
-        ],
-        filterMultiple: false,
-        filteredValue: validFilter.length > 0 ? validFilter : null,
-        onFilter: (value, row) => (value === "valid") === row.validFlg,
+        ...columnFilterProps("validFlg", "有効稼働"),
         // 一覧は文字のみ（チェックボックスはフォームで入力する）
         render: (v: boolean) => (v ? "有効" : "無効"),
       },
@@ -1124,13 +1186,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "educationFlg",
         key: "educationFlg",
         width: 150,
-        filters: [
-          { text: "教育", value: "edu" },
-          { text: "非教育", value: "non-edu" },
-        ],
-        filterMultiple: false,
-        filteredValue: educationFilter.length > 0 ? educationFilter : null,
-        onFilter: (value, row) => (value === "edu") === row.educationFlg,
+        ...columnFilterProps("educationFlg", "教育かどうか"),
         render: (v: boolean) => (v ? "教育" : "非教育"),
       },
       {
@@ -1138,6 +1194,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "projectCode",
         key: "projectCode",
         width: 120,
+        ...columnFilterProps("projectCode", "項目ID"),
         // NOTE: DB にある値をそのまま表示する（空値 / NULL は何も表示しない）
         render: (v: string) => v ?? "",
       },
@@ -1146,6 +1203,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         dataIndex: "name",
         key: "name",
         width: 170,
+        ...columnFilterProps("name", "Project名称"),
         // NOTE: 同上（空値 / NULL は何も表示しない）
         render: (v: string) => v ?? "",
       },
@@ -1156,6 +1214,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         key: "projectId",
         width: 140,
         fixed: "right",
+        ...columnFilterProps("projectId", "システム項目ID"),
         // DB の sys_project_id（INT）を「pj-00000」の形式で表示する（5桁ゼロ埋め）
         render: (v: string) =>
           v ? `pj-${v.padStart(5, "0")}` : <Text type="secondary">－</Text>,
@@ -1192,7 +1251,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         ),
       },
     ],
-    [handleEdit, handleDelete, deptMaster, validFilter, educationFilter],
+    [handleEdit, handleDelete, deptMaster, columnFilterProps],
   );
 
   return (
@@ -1435,9 +1494,19 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         className="screen-card project-list-card"
         style={{ marginTop: 12 }}
         extra={
-          <Text type="secondary">
-            全 {projects.length} 件（1ページ {PAGE_SIZE} 件）
-          </Text>
+          <Space size={8}>
+            <Text type="secondary">
+              全 {projects.length} 件（1ページ {PAGE_SIZE} 件）
+            </Text>
+            {/* 列ヘッダーフィルタをすべて解除する（絞り込み中のみ活性） */}
+            <Button
+              icon={<ReloadOutlined />}
+              disabled={!hasActiveFilter}
+              onClick={clearAllFilters}
+            >
+              全表示
+            </Button>
+          </Space>
         }
       >
         <Table<Project>
@@ -1445,25 +1514,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
           size="small"
           loading={loading}
           columns={columns}
-          dataSource={projects}
+          // 列ヘッダーフィルタ（Excel 式）で絞り込んだ行を表示する
+          dataSource={filteredRows}
           rowClassName={(row) =>
             row.projectId === editingKey ? "project-row-editing" : ""
           }
-          // 列ヘッダーフィルタ（有効稼働 / 教育かどうか）→ 絞り込み条件へ反映する
-          onChange={(_pagination, filters) => {
-            const rawValid = filters.validFlg;
-            setValidFilter(
-              Array.isArray(rawValid) ? rawValid.map((v) => String(v)) : [],
-            );
-            const rawEducation = filters.educationFlg;
-            setEducationFilter(
-              Array.isArray(rawEducation)
-                ? rawEducation.map((v) => String(v))
-                : [],
-            );
-          }}
           scroll={{ x: 1720 }}
           pagination={{
+            current: tablePage,
+            onChange: setTablePage,
             pageSize: PAGE_SIZE,
             showSizeChanger: false,
             size: "small",
