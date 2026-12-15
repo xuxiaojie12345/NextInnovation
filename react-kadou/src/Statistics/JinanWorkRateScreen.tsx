@@ -113,18 +113,24 @@ const METRICS: MetricDef[] = [
     label: "総人数",
     unit: "名",
     value: (s) => s.headcount,
+    note: "※ その週の部門の有効行数 − 離職人数",
+    hidden: false,
   },
   {
     key: "leavers",
     label: "離職人数",
     unit: "名",
     value: (s) => s.leavers,
+    note: "※ その週に「内・退職」が設定されている人数（退職後は毎週計上。総人数からは除外）",
+    hidden: false,
   },
   {
     key: "activeTotal",
     label: "総稼動人数",
     unit: "名",
     value: (s) => s.activeTotal,
+    note: "※ 割当あり かつ 有効稼働flg = true の人数（BUFFER を含む）",
+    hidden: false,
   },
   {
     key: "activeRate",
@@ -132,24 +138,31 @@ const METRICS: MetricDef[] = [
     unit: "%",
     isRate: true,
     value: (s) => rate(s.activeTotal, s.headcount),
+    note: "※ 総稼動人数 ÷ 総人数 × 100",
+    hidden: false,
   },
   {
     key: "nonContractActive",
     label: "非契約稼動人数",
     unit: "名",
     value: (s) => s.nonContractActive,
+    note: "※ 有効稼働flg = true かつ BUFFER の人数（無効プロジェクトの BUFFER は含めない）",
+    hidden: false,
   },
   {
     key: "training",
     label: "教育実施人数",
     unit: "名",
     value: (s) => s.training,
+    note: "※ 割当あり かつ 教育flg = true の人数（有効/無効・BUFFER と無関係）",
+    hidden: false,
   },
   {
     key: "localActive",
     label: "現地稼動人数（日本出張含）",
     unit: "名",
     value: (s) => s.localActive,
+    hidden: true,
   },
   {
     key: "localRate",
@@ -157,6 +170,7 @@ const METRICS: MetricDef[] = [
     unit: "%",
     isRate: true,
     value: (s) => rate(s.localActive, s.headcount),
+    hidden: true,
   },
   {
     key: "contractRate",
@@ -165,6 +179,8 @@ const METRICS: MetricDef[] = [
     isRate: true,
     value: (s) =>
       rate(Math.max(0, s.activeTotal - s.nonContractActive), s.headcount),
+    note: "※ （総稼動人数 − 非契約稼動人数）÷ 総人数 × 100",
+    hidden: false,
   },
 ];
 
@@ -339,6 +355,18 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
           : yearStartWeekKey,
     [isCurrentYear, isPastYear, today, yearEndWeekKey, yearStartWeekKey],
   );
+
+  /**
+   * 集計カードの見出し（初期表示の週の呼び名）。
+   *  - 当年    : 今週の集計
+   *  - 過年度  : 年度末週の集計
+   *  - 未来年度: 年度初週の集計
+   */
+  const totalCardTitle = isCurrentYear
+    ? "今週の集計"
+    : isPastYear
+      ? "年度末週の集計"
+      : "年度初週の集計";
 
   /** 済南全社（対象部門の合計）の週次統計（保存済みの稼働表から算出） */
   const allStats = useMemo(
@@ -621,54 +649,64 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
       value: number | null;
       suffix: string;
       isRate?: boolean;
+      hidden?: boolean;
     }[] = [
       {
         label: "総人数",
         value: pick(week.headcount, total?.headcount),
         suffix: "名",
+        hidden: false,
       },
       {
         label: "離職人数",
         value: pick(week.leavers, total?.leavers),
         suffix: "名",
+        hidden: false,
       },
       {
         label: "総稼動人数",
         value: pick(week.activeTotal, total?.activeTotal),
         suffix: "名",
+        hidden: false,
       },
       {
         label: "総稼動率",
         value: pick(week.activeRate, total?.activeRate),
         suffix: "%",
         isRate: true,
+        hidden: false,
       },
       {
         label: "非契約稼動人数",
         value: pick(week.nonContractActive, total?.nonContractActive),
         suffix: "名",
+        hidden: false,
       },
       {
         label: "教育実施人数",
         value: pick(week.training, total?.training),
         suffix: "名",
+        hidden: false,
       },
       {
         label: "現地稼動人数（日本出張含）",
         value: pick(week.localActive, total?.localActive),
         suffix: "名",
+        hidden: true,
       },
       {
         label: "現地稼動率",
         value: pick(week.localRate, total?.localRate),
         suffix: "%",
         isRate: true,
+        hidden: true,
       },
       {
         label: "契約稼動率",
         value: pick(week.contractRate, total?.contractRate),
         suffix: "%",
         isRate: true,
+        hidden: false,
       },
     ];
 
@@ -681,7 +719,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
         value: number;
         suffix: string;
         isRate?: boolean;
-      } => r.value !== null,
+      } => r.value !== null && !r.hidden,
     );
   }, [week, total]);
 
@@ -779,8 +817,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
             {[...departmentLabels, JINAN_ALL_LABEL].join("・")}
             ）に週単位（月曜〜日曜）で集計した統計画面です。指標ごとの折れ線グラフと週次テーブルで表示します。対象期間：
             {period.first} の週 〜 {period.last} の週（全{period.weeks}
-            週）。無効プロジェクトの割当は稼動系指標に計上せず、教育flg
-            は教育実施人数にだけ作用します。
+            週）。
           </Text>
         </div>
         <Space>
@@ -788,9 +825,9 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
         </Space>
       </div>
 
-      {/* 集計（当年 = 今週 / 過年度 = 年度末週） */}
+      {/* 集計（当年 = 今週 / 過年度 = 年度末週 / 未来年度 = 年度初週） */}
       <Card
-        title={`${isCurrentYear ? "今週の集計" : "年度末週の集計"}（${JINAN_ALL_LABEL}  ${week.period}）`}
+        title={`${totalCardTitle}（${JINAN_ALL_LABEL}  ${week.period}）`}
         className="screen-card jinan-card-full"
         extra={<Text type="secondary">目標稼働率 {JINAN_TARGET_RATE}%</Text>}
       >
@@ -819,8 +856,6 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
           ）の実績値です。人数は当該週の人数、稼動率は「各分子 ÷
           総人数」で算出しています。
           {cards.length === 0 && " ※統計の取得中または取得できませんでした。"}
-          <br />※
-          天津出張人数の指標削除に伴い、現地稼動人数・現地稼動率は総稼動人数・総稼動率と同じ値です。
         </Text>
       </Card>
 
@@ -832,68 +867,73 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
         extra={<Text type="secondary">各指標の週次推移（部門別）</Text>}
       >
         <div className="jinan-chart-grid">
-          {chartData.map(({ metric, data }) => (
-            <div className="jinan-chart-item" key={metric.key}>
-              <div className="jinan-chart-title">
-                {metric.label}（{metric.unit}）
+          {chartData.map(({ metric, data }) =>
+            metric.hidden ? null : (
+              <div className="jinan-chart-item" key={metric.key}>
+                <div className="jinan-chart-title">
+                  {metric.label}（{metric.unit}）
+                </div>
+                <ResponsiveContainer width="100%" height={220}>
+                  <LineChart
+                    data={data}
+                    margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11 }}
+                      minTickGap={24}
+                      tickMargin={6}
+                    />
+                    <YAxis
+                      tick={{ fontSize: 11 }}
+                      width={44}
+                      domain={metric.isRate ? [0, 100] : [0, "auto"]}
+                      allowDecimals={Boolean(metric.isRate)}
+                      unit={metric.unit === "%" ? "%" : undefined}
+                    />
+                    <Tooltip
+                      labelFormatter={(label) => `${label} の週`}
+                      formatter={(value, name) => [
+                        `${value} ${metric.unit}`,
+                        name,
+                      ]}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    {metric.isRate && (
+                      <ReferenceLine
+                        y={JINAN_TARGET_RATE}
+                        stroke="#ff4d4f"
+                        strokeDasharray="4 4"
+                        label={{
+                          value: `目標 ${JINAN_TARGET_RATE}%`,
+                          position: "insideTopRight",
+                          fontSize: 11,
+                          fill: "#ff4d4f",
+                        }}
+                      />
+                    )}
+                    {chartSeries.map((departmentId, index) => (
+                      <Line
+                        key={departmentId}
+                        type="monotone"
+                        dataKey={departmentId}
+                        name={seriesLabelOf(departmentId)}
+                        stroke={chartColorOf(departmentId, index)}
+                        strokeWidth={departmentId === JINAN_ALL_LABEL ? 2.5 : 2}
+                        dot={false}
+                        activeDot={{ r: 4 }}
+                        connectNulls
+                      />
+                    ))}
+                  </LineChart>
+                </ResponsiveContainer>
+                <Text type="secondary" className="jinan-note">
+                  {metric.note}
+                </Text>
               </div>
-              <ResponsiveContainer width="100%" height={220}>
-                <LineChart
-                  data={data}
-                  margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e8e8e8" />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 11 }}
-                    minTickGap={24}
-                    tickMargin={6}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11 }}
-                    width={44}
-                    domain={metric.isRate ? [0, 100] : [0, "auto"]}
-                    allowDecimals={Boolean(metric.isRate)}
-                    unit={metric.unit === "%" ? "%" : undefined}
-                  />
-                  <Tooltip
-                    labelFormatter={(label) => `${label} の週`}
-                    formatter={(value, name) => [
-                      `${value} ${metric.unit}`,
-                      name,
-                    ]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  {metric.isRate && (
-                    <ReferenceLine
-                      y={JINAN_TARGET_RATE}
-                      stroke="#ff4d4f"
-                      strokeDasharray="4 4"
-                      label={{
-                        value: `目標 ${JINAN_TARGET_RATE}%`,
-                        position: "insideTopRight",
-                        fontSize: 11,
-                        fill: "#ff4d4f",
-                      }}
-                    />
-                  )}
-                  {chartSeries.map((departmentId, index) => (
-                    <Line
-                      key={departmentId}
-                      type="monotone"
-                      dataKey={departmentId}
-                      name={seriesLabelOf(departmentId)}
-                      stroke={chartColorOf(departmentId, index)}
-                      strokeWidth={departmentId === JINAN_ALL_LABEL ? 2.5 : 2}
-                      dot={false}
-                      activeDot={{ r: 4 }}
-                      connectNulls
-                    />
-                  ))}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          ))}
+            ),
+          )}
         </div>
         <Text type="secondary" className="jinan-note">
           ※ 各グラフは指標ごとに、{departmentLabels.join("・")} と{" "}

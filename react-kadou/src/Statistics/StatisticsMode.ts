@@ -1,12 +1,12 @@
-import type dayjs from 'dayjs';
-import type { Department, Project } from '../WorkStatus/WorkStatusMode';
-import type { WorkStatusData } from '../WorkStatus/WorkStatusStore';
+import type dayjs from "dayjs";
+import type { Department, Project } from "../WorkStatus/WorkStatusMode";
+import type { WorkStatusData } from "../WorkStatus/WorkStatusStore";
 
 /** 稼働率の目標値（%） */
 export const JINAN_TARGET_RATE = 50;
 
 /** 済南全社（全部門の合計）を表すラベル */
-export const JINAN_ALL_LABEL = '済南全社' as const;
+export const JINAN_ALL_LABEL = "済南全社" as const;
 
 export type JinanDept = string;
 
@@ -27,9 +27,11 @@ export interface JinanWeeklyStat {
 export interface MetricDef {
   key: string;
   label: string;
-  unit: '名' | '%';
+  unit: "名" | "%";
   isRate?: boolean;
+  note?: string;
   value: (s: JinanWeeklyStat) => number;
+  hidden?: boolean;
 }
 
 export interface WeekCol {
@@ -51,7 +53,7 @@ export interface MetricRow {
   departmentId: string;
   isTotal: boolean;
   isFirstOfMetric: boolean;
-  unit: '名' | '%';
+  unit: "名" | "%";
   values: Record<string, number>;
   isRate?: boolean;
 }
