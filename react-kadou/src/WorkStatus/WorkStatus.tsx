@@ -58,6 +58,7 @@ import {
   MonthGroup,
   PersonRow,
   Personnel,
+  Project,
   Row,
   WeekCellProps,
   WorkStatusProps,
@@ -237,6 +238,45 @@ const WEEK_CELL_SELECT_STYLE: React.CSSProperties = { width: "100%" };
 const WEEK_CELL_ARROW_STYLE: React.CSSProperties = { userSelect: "none" };
 
 /**
+ * マスタに存在しない（削除済み）プロジェクトの表示名。
+ * ※ 表示専用。セルの値（プロジェクトID）は保存しても書き換えない。
+ */
+const DELETED_PROJECT_LABEL = "削除済み項目";
+
+/** 週列フィルタで「削除済み（マスタに無いプロジェクト）」を表す値 */
+const DELETED_PROJECT_FILTER = "__DELETED_PROJECT__";
+
+/**
+ * 週セルに表示するプロジェクト名。
+ * マスタ（projects）に無いプロジェクトID は「削除済み」と表示する。
+ */
+const weekCellLabelOf = (
+  projectMap: Map<string, Project>,
+  projectId: string | null | undefined,
+): string => {
+  if (!projectId) return "";
+  const prj = projectMap.get(projectId);
+  return prj ? prj.abbr || prj.name : DELETED_PROJECT_LABEL;
+};
+
+/**
+ * 週列フィルタの条件が、その週のプロジェクトIDに一致するか。
+ *  - 未割当（空）        … BLANK_FILTER を選んでいるときだけ一致
+ *  - マスタにある ID    … そのまま選ばれていれば一致
+ *  - マスタに無い ID    … DELETED_PROJECT_FILTER を選んでいるときだけ一致（削除済み）
+ * ※「削除済み」はプロジェクトID がそれぞれ違っても 1 つの候補として扱う。
+ */
+const matchesWeekProjectFilter = (
+  projectId: string | null | undefined,
+  wanted: string[],
+  projectMap: Map<string, Project>,
+): boolean => {
+  if (!projectId) return wanted.includes(BLANK_FILTER);
+  if (wanted.includes(projectId)) return true;
+  return wanted.includes(DELETED_PROJECT_FILTER) && !projectMap.has(projectId);
+};
+
+/**
  * 週セル（プロジェクトの選択）
  *
  * 全体で 1 万セル以上（要員 × 53 週）になるため、**通常は antd の Select をマウントしない**。
@@ -269,6 +309,12 @@ const WeekCell = React.memo(
     const cellClassName = `ws-week-cell${isUnpaid ? " ws-week-cell-unpaid" : ""}`;
     const cellTitle = isUnpaid ? "BUFFER（契約外・非計費）" : undefined;
 
+    /**
+     * 現在値がマスタに無い（削除済みの）プロジェクトか。
+     * 編集時の表示だけ「削除済み項目」にする（ドロップダウンの選択肢には追加しない）。
+     */
+    const isDeletedValue = !!value && !options.some((o) => o.value === value);
+
     // ---- 編集中: 本物の Select（従来と同じ挙動） ----
     if (editing) {
       return (
@@ -288,6 +334,10 @@ const WeekCell = React.memo(
             placeholder=""
             value={value ?? undefined}
             options={options}
+            // マスタに無い値（削除済み）は選択肢には出さず、表示だけ「削除済み項目」にする
+            labelRender={(p) =>
+              isDeletedValue ? DELETED_PROJECT_LABEL : p.label
+            }
             onChange={(v?: string) => {
               onChangeProject(personId, weekKey, v);
               endEdit();
@@ -1596,22 +1646,28 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         return activeWeekFilters.every(([k, wanted]) => {
           if (k === exceptWeekKey) return true;
           if (wanted.includes(NONE_FILTER)) return false;
-          const pid = cell[k];
-          if (!pid) return wanted.includes(BLANK_FILTER);
-          return wanted.includes(pid);
+          return matchesWeekProjectFilter(cell[k], wanted, projectMap);
         });
       });
 
-    /** その週に実在するプロジェクトを候補にする */
+    /** その週に実在するプロジェクトを候補にする（削除済みは 1 つの候補にまとめる） */
     const weekOptions = (weekKey: string, rows: PersonRow[]) => {
       const used = new Set<string>();
       rows.forEach((p) => {
         const pid = assignment[p.employeeNo]?.[weekKey];
         if (pid) used.add(pid);
       });
-      return projects
+      const options = projects
         .filter((p) => used.has(p.projectId))
         .map((p) => ({ text: p.abbr || p.name, value: p.projectId }));
+      // マスタに無い（削除済み）プロジェクトが含まれる場合は、まとめて 1 つの候補にする
+      if (Array.from(used).some((pid) => !projectMap.has(pid))) {
+        options.push({
+          text: DELETED_PROJECT_LABEL,
+          value: DELETED_PROJECT_FILTER,
+        });
+      }
+      return options;
     };
 
     // 週列: 所属条件と他の週条件を反映（自分の週条件は除外）
@@ -1637,6 +1693,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     draftPersonnel,
     departments,
     projects,
+    projectMap,
     assignment,
     deptFilter,
     weekProjectFilter,
@@ -1714,16 +1771,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           const wanted = weekProjectFilter[w.key] ?? [];
           // 全解除（NONE）= この条件を満たす行は無い
           if (wanted.includes(NONE_FILTER)) return false;
-          const wantBlank = wanted.includes(BLANK_FILTER);
-          const wantValues = wanted.filter(
-            (v) => v !== BLANK_FILTER && v !== NONE_FILTER,
-          );
           const pid = cell[w.key];
           // 空白（未割当）を選んでいて、その列が空なら一致
-          if (!pid && wantBlank) return true;
+          if (!pid && wanted.includes(BLANK_FILTER)) return true;
           // その週が行の有効期間外なら、その行は条件を満たさない
           if (!isWeekActive(p, w.key)) return false;
-          return !!pid && wantValues.includes(pid);
+          return matchesWeekProjectFilter(pid, wanted, projectMap);
         });
       }),
     );
@@ -1734,6 +1787,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     weekProjectFilter,
     assignment,
     addedRowKeys,
+    projectMap,
   ]);
 
   /**
@@ -3377,9 +3431,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             // （略称を表示し、クリック・選択・プルダウン・BUFFER 切替・貼り付けは不可）
             if (isPastWeek(w.key, currentMonday)) {
               const pid = assignment[row.employeeNo]?.[w.key];
-              const prj = pid ? projectMap.get(pid) : undefined;
               const unpaidCell = isUnpaidAt(row.employeeNo, w.key);
-              const label = prj ? prj.abbr || prj.name : (pid ?? "");
+              // マスタに無いプロジェクトID は「削除済み」と表示する（表示専用）
+              const label = weekCellLabelOf(projectMap, pid);
               return (
                 <div
                   className="ws-week-cell ws-week-cell-past"
@@ -3401,6 +3455,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               const prj = pid ? projectMap.get(pid) : undefined;
               const sel = selectedCells.has(cellKey(row.key, w.key));
               const unpaidCell = isUnpaidAt(row.employeeNo, w.key);
+              // マスタに無いプロジェクトID は「削除済み」と表示する（表示専用）
+              const label = weekCellLabelOf(projectMap, pid);
               return (
                 <div
                   className={`ws-week-cell${
@@ -3412,12 +3468,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                       ? "BUFFER（契約外・非計費）"
                       : prj
                         ? `${prj.abbr || prj.name}（ドラッグで矩形選択 / Ctrl+クリックで追加選択）`
-                        : "未割当（右クリックでメニュー）"
+                        : pid
+                          ? `${DELETED_PROJECT_LABEL}（削除済みの項目。ドラッグで矩形選択 / Ctrl+クリックで追加選択）`
+                          : "未割当（右クリックでメニュー）"
                   }
                 >
                   <div
                     className={`cell-chip${sel ? " cell-chip-selected" : ""}${
-                      prj ? "" : " cell-chip-empty"
+                      pid ? "" : " cell-chip-empty"
                     }`}
                     data-row-key={row.key}
                     data-week-key={w.key}
@@ -3436,9 +3494,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                       if (dragStartRef.current) dragMovedRef.current = true;
                     }}
                   >
-                    <span className="cell-chip-text">
-                      {prj ? prj.abbr || prj.name : ""}
-                    </span>
+                    <span className="cell-chip-text">{label}</span>
                     {sel ? <span className="cell-chip-mark">✓</span> : null}
                   </div>
                   {unpaidCell ? (
@@ -3452,13 +3508,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             // 通常モード: セル内プルダウンで個別編集
             // ※クリックされるまで antd Select はマウントしない（WeekCell 側で制御）
             const val = assignment[row.employeeNo]?.[w.key];
-            const prj = val ? projectMap.get(val) : undefined;
             return (
               <WeekCell
                 personId={row.employeeNo}
                 weekKey={w.key}
                 value={val ?? undefined}
-                label={prj ? prj.abbr || prj.name : (val ?? "")}
+                // マスタに無いプロジェクトID は「削除済み」と表示する（表示専用）
+                label={weekCellLabelOf(projectMap, val)}
                 isUnpaid={isUnpaidAt(row.employeeNo, w.key)}
                 options={projectOptions}
                 hashId={hashId}
