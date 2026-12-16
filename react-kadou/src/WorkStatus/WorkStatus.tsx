@@ -3925,9 +3925,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         >
           BUFFER
         </span>
-        <Text type="secondary" className="legend-item">
+        <span className="legend-item">
           　※セルでプロジェクト（略称）を選択します。
-        </Text>
+        </span>
       </div>
 
       {/* グリッド本体 */}
