@@ -4,9 +4,6 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-# 操作者が指定されない場合のフォールバック（認証情報が取れないとき用）
-_DEFAULT_OP_USER = "ADMIN"
-
 # 部門一覧を取得する。
 def get_departments_list(db: Session, year_id: str) -> list[dict]:
     rows = db.execute(text(load_sql("department.sql", "get_department")), {"year_id": year_id}).mappings().all()
@@ -22,7 +19,7 @@ def _row_to_department(r) -> dict:
     }
 
 # 部門を追加し、作成した部門を返す
-def create_department(db: Session, year_id: str, data: dict, op_user: str | None = _DEFAULT_OP_USER) -> dict:
+def create_department(db: Session, year_id: str, data: dict, op_user: str) -> dict:
     conn = db.connection()
     try:
         res = conn.execute(
@@ -43,7 +40,7 @@ def create_department(db: Session, year_id: str, data: dict, op_user: str | None
     return {
         "departmentId": department_id,
         "name": data["name"],
-        "departmentAlisa": data.get("department_alisa") or "",
+        "departmentAlisa": data.get("departmentAlisa") or "",
         "location": data["location"],
         "kind": data["kind"] or "dept",
     }
@@ -54,7 +51,7 @@ def update_department(
     year_id: str,
     department_id: str,
     data: dict,
-    op_user: str | None = _DEFAULT_OP_USER,
+    op_user: str,
 ) -> dict:
     conn = db.connection()
     res = conn.execute(
