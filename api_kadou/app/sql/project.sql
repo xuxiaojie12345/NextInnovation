@@ -44,20 +44,14 @@ LIMIT 1
 -- :name: project_insert
 -- プロジェクト管理画面：プロジェクトの新規追加
 INSERT INTO jn_project_master
-  (year_id, sys_project_id, customer, case_name, team, sub_team,
+  (year_id, customer, case_name, team, sub_team,
    department_id, project_id, project_name, valid_flg, education_flg,
    register_datetime, register_user, update_datetime, update_user)
 VALUES
-  (:year_id, :sys_project_id, :customer, :case_name, :team, :sub_team,
+  (:year_id, :customer, :case_name, :team, :sub_team,
    :department_id, :project_id, :project_name, :valid_flg, :education_flg,
    :now_dt, :op_user, :now_dt, :op_user)
-
--- :name: project_max_id
--- プロジェクト管理画面：システム項目ID の最大値（年度指定）
-SELECT MAX(sys_project_id)
-FROM jn_project_master
-WHERE year_id = :year_id
-
+   
 -- :name: project_select
 -- プロジェクト管理画面：システム項目ID による1件取得（年度指定）
 SELECT

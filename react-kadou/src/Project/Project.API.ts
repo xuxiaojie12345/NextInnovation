@@ -165,10 +165,10 @@ export async function fetchProjects(year: number): Promise<ProjectApiInfo[]> {
 /** プロジェクトを追加する（POST /api/kadou/projects/{year}） */
 export async function createProject(
   year: number,
-  data: ProjectSavePayload,
+  data: ProjectApiInfo,
   opUser?: string | null,
-): Promise<ProjectApiInfo> {
-  return request<ProjectApiInfo>(`/api/kadou/projects/${year}`, {
+): Promise<void> {
+  await request<ProjectApiInfo>(`/api/kadou/projects/${year}`, {
     method: "POST",
     opUser,
     body: data,
@@ -182,10 +182,10 @@ export async function createProject(
 export async function updateProject(
   year: number,
   key: string,
-  data: ProjectSavePayload,
+  data: ProjectApiInfo,
   opUser?: string | null,
-): Promise<ProjectApiInfo> {
-  return request<ProjectApiInfo>(
+): Promise<void> {
+  await request<ProjectApiInfo>(
     `/api/kadou/projects/${year}/${encodeURIComponent(key)}`,
     {
       method: "PUT",

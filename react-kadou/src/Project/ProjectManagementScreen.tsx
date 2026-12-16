@@ -770,10 +770,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     async (row: Project) => {
       try {
         await deleteProject(year, row.projectId);
-        setProjects((prev) =>
-          prev.filter((p) => p.projectId !== row.projectId),
-        );
-        setEditingKey((prev) => (prev === row.projectId ? null : prev));
+        reloadProjects();
         message.success(t("I_KADOU_020", [projectAbbrLabel(row)]));
         clearForm();
       } catch (e) {
@@ -784,7 +781,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         message.error(apiErrorMessage(e));
       }
     },
-    [year, setProjects, clearForm],
+    [year, reloadProjects, clearForm],
   );
 
   /**
@@ -809,7 +806,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       return;
     }
 
-    const payload = {
+    const payload: ProjectApiInfo = {
       customer: form.customer.trim(),
       caseName: form.caseName.trim(),
       // チーム / Subチーム は任意。入力された値をそのまま登録する
@@ -822,6 +819,8 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       project_name: form.name.trim(),
       validFlg: form.validFlg,
       educationFlg: form.educationFlg,
+      projectId: null,
+      abbr: null,
     };
 
     setSaving(true);
@@ -834,17 +833,17 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
           payload,
           operatorId,
         );
-        const values = toProjectFromApi(updated);
-        setProjects((prev) =>
-          prev.map((p) => (p.projectId === editingKey ? values : p)),
+        reloadProjects();
+        message.success(
+          t("I_KADOU_021", [projectAbbrLabel(toProjectFromApi(payload))]),
         );
-        message.success(t("I_KADOU_021", [projectAbbrLabel(values)]));
       } else {
         // 新規登録（システム項目ID はサーバー側で採番）
-        const created = await createProject(year, payload, operatorId);
-        const values = toProjectFromApi(created);
-        setProjects((prev) => [...prev, values]);
-        message.success(t("I_KADOU_022", [projectAbbrLabel(values)]));
+        await createProject(year, payload, operatorId);
+        reloadProjects();
+        message.success(
+          t("I_KADOU_022", [projectAbbrLabel(toProjectFromApi(payload))]),
+        );
       }
       handleResetForm();
     } catch (e) {
@@ -1078,8 +1077,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       { key: "name", valueOf: (p) => p.name ?? "" },
       {
         key: "projectId",
-        valueOf: (p) =>
-          p.projectId ? `pj-${String(p.projectId).padStart(5, "0")}` : "",
+        valueOf: (p) => (p.projectId ? p.projectId : ""),
       },
     ],
     [deptMaster],
@@ -1216,8 +1214,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
         fixed: "right",
         ...columnFilterProps("projectId", "システム項目ID"),
         // DB の sys_project_id（INT）を「pj-00000」の形式で表示する（5桁ゼロ埋め）
-        render: (v: string) =>
-          v ? `pj-${v.padStart(5, "0")}` : <Text type="secondary">－</Text>,
+        render: (v: string) => (v ? v : <Text type="secondary">－</Text>),
       },
       {
         title: "操作",
@@ -1420,7 +1417,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                 <div className="project-field-code">
                   <div className="form-label">項目ID（任意）</div>
                   <Input
-                    placeholder="例：PRJ-0006"
+                    placeholder="例：P26007"
                     value={form.projectCode}
                     maxLength={FIELD_LIMITS.projectCode?.[0]}
                     onChange={(e) => setField("projectCode", e.target.value)}

@@ -37,18 +37,18 @@ def post_project_import(
 
 
 # プロジェクト管理画面：プロジェクトを追加して追加後のオブジェクトを返す。
-@router.post("/{year}", response_model=ProjectInfo, status_code=201)
+@router.post("/{year}", status_code=201)
 def add_project(
     year: str,
     payload: ProjectSaveRequest,
     db: Session = Depends(get_db),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ):
-    return ProjectInfo(**register_project(db, year, payload, x_user_id))
+    register_project(db, year, payload, x_user_id)
 
 
 # プロジェクト管理画面：プロジェクトを更新して更新後のオブジェクトを返す。
-@router.put("/{year}/{key}", response_model=ProjectInfo)
+@router.put("/{year}/{key}")
 def edit_project(
     year: str,
     key: str,
@@ -56,7 +56,7 @@ def edit_project(
     db: Session = Depends(get_db),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ):
-    return ProjectInfo(**modify_project(db, year, key, payload, x_user_id))
+    modify_project(db, year, key, payload, x_user_id)
 
 
 # プロジェクト管理画面：プロジェクトを削除する。

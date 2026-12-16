@@ -68,7 +68,7 @@ def register_project(
     year_id: str,
     payload: ProjectSaveRequest,
     op_user: str | None = None,
-) -> dict:
+):
     data = payload.model_dump()
     _require_text(data.get("customer"), "E_KADOU_096")
     _require_text(data.get("caseName"), "E_KADOU_097")
@@ -85,7 +85,7 @@ def register_project(
         raise BusinessException(status_code=409, message_id="E_KADOU_101")
 
     try:
-        return create_project(db, year_id, data, op_user or _DEFAULT_OP_USER)
+        create_project(db, year_id, data, op_user or _DEFAULT_OP_USER)
     except ValueError as e:
         # 文字数超過などの入力不備
         raise _length_error(str(e))
@@ -101,7 +101,7 @@ def modify_project(
     key: str,
     payload: ProjectSaveRequest,
     op_user: str | None = None,
-) -> dict:
+):
     sys_project_id = _require_text(key, "E_KADOU_098")
     data = payload.model_dump()
     _require_text(data.get("customer"), "E_KADOU_096")
@@ -253,13 +253,6 @@ def get_project(db: Session, year_id: str, sys_project_id: str) -> dict | None:
     return None if row is None else _row_to_project(row)
 
 
-# 既存の sys_project_id の最大値 + 1 でシステム項目IDを採番する。
-def _next_project_id(db: Session, year_id: str) -> int:
-    rows = db.execute(text(load_sql("project.sql", "project_max_id")), {"year_id": year_id}).scalars().all()
-    nums = [int(n) for n in rows if n is not None]
-    return (max(nums) if nums else 0) + 1
-
-
 # システム項目IDが存在するか。
 def project_exists(db: Session, year_id: str, sys_project_id: str) -> bool:
     return (
@@ -272,14 +265,12 @@ def project_exists(db: Session, year_id: str, sys_project_id: str) -> bool:
 
 
 # プロジェクトを新規追加し、追加したプロジェクトを返す。
-def create_project(db: Session, year_id: str, data: dict, op_user: str = _DEFAULT_OP_USER) -> dict:
+def create_project(db: Session, year_id: str, data: dict, op_user: str = _DEFAULT_OP_USER) -> None:
     _check_length(data)
-    sys_project_id = _next_project_id(db, year_id)
     db.execute(
         text(load_sql("project.sql", "project_insert")),
         {
             "year_id": year_id,
-            "sys_project_id": sys_project_id,
             "customer": _norm(data.get("customer")),
             "case_name": _norm(data.get("caseName")),
             "team": _team_value(data.get("team")),
@@ -294,25 +285,6 @@ def create_project(db: Session, year_id: str, data: dict, op_user: str = _DEFAUL
         },
     )
     db.commit()
-    saved = get_project(db, year_id, str(sys_project_id))
-    return saved or {
-        "projectId": str(sys_project_id),
-        "projectCode": data.get("projectCode") or "",
-        "customer": data["customer"],
-        "caseName": data["caseName"],
-        "team": _norm(data.get("team")),
-        "subTeam": _norm(data.get("subTeam")),
-        "abbr": build_project_abbr(
-            data["customer"],
-            data["caseName"],
-            data.get("team") or "",
-            data.get("subTeam") or "",
-        ),
-        "departmentId": data.get("departmentId") or "",
-        "project_name": data.get("project_name") or "",
-        "validFlg": bool(data.get("validFlg", True)),
-        "educationFlg": bool(data.get("educationFlg", False)),
-    }
 
 
 # プロジェクトを更新する。存在しない場合は None を返す。
@@ -322,11 +294,12 @@ def update_project(
     sys_project_id: str,
     data: dict,
     op_user: str = _DEFAULT_OP_USER,
-) -> dict | None:
+) -> int | None:
     if not project_exists(db, year_id, sys_project_id):
         return None
     _check_length(data)
-    db.execute(
+    conn = db.connection()
+    res = conn.execute(
         text(load_sql("project.sql", "project_update")),
         {
             "year_id": year_id,
@@ -345,7 +318,7 @@ def update_project(
         },
     )
     db.commit()
-    return get_project(db, year_id, sys_project_id)
+    return res.rowcount
 
 
 # プロジェクトを削除する。削除できた場合は True を返す。
