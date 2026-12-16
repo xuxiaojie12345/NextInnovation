@@ -492,8 +492,8 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           </Button>
         </div>
         <Text type="secondary" className="holiday-import-hint">
-          '形式：日付／名称／区分（1行目は見出し行）。日付は YYYY-MM-DD /
-          YYYY/MM/DD、Excel の日付セルに対応。同じ日付は上書きします。'
+          形式：日付／名称／区分（1行目は見出し行）。日付は YYYY-MM-DD /
+          YYYY/MM/DD、Excel の日付セルに対応。同じ日付は上書きします。
         </Text>
         <Table<Holiday>
           rowKey="id"

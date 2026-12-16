@@ -3917,7 +3917,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
       {/* 凡例 */}
       <div className="ws-legend">
-        <span className="legend-item">{LEAVE_PROJECT_LABEL}</span>
+        <span className="legend-item">凡例：{LEAVE_PROJECT_LABEL}</span>
         <span className="legend-item">未割当（ 空白 ）</span>
         <span
           className="legend-item ws-legend-unpaid"
@@ -3925,7 +3925,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         >
           BUFFER
         </span>
-        <Text type="secondary">
+        <Text type="secondary" className="legend-item">
           　※セルでプロジェクト（略称）を選択します。
         </Text>
       </div>
@@ -4007,7 +4007,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
       <div className="ws-legend">
         <Text type="secondary">
-          凡例：各列は1週間（月曜〜日曜）。セルでプロジェクトを選択すると、その週の担当が登録されます（未来週は空欄
+          説明：各列は1週間（月曜〜日曜）。セルでプロジェクトを選択すると、その週の担当が登録されます（未来週は空欄
           = 計画入力）。
         </Text>
       </div>
