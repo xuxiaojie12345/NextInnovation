@@ -461,9 +461,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
               {isEditing && (
                 <Button onClick={handleResetForm}>キャンセル</Button>
               )}
-              <Button type="primary" onClick={handleResetForm}>
-                クリア
-              </Button>
+              <Button onClick={handleResetForm}>クリア</Button>
             </div>
           </div>
         </Card>
@@ -508,11 +506,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
               一括読み込む
             </Button>
           </Upload>
-          <Button
-            type="primary"
-            icon={<DownloadOutlined />}
-            onClick={handleExport}
-          >
+          <Button icon={<DownloadOutlined />} onClick={handleExport}>
             CSV出力
           </Button>
         </div>

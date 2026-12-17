@@ -203,7 +203,9 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
 
   /** 入力時に該当項目のエラーを消す */
   const clearFieldError = useCallback((key: keyof FieldErrors) => {
-    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+    setFieldErrors((prev) =>
+      prev[key] ? { ...prev, [key]: undefined } : prev,
+    );
   }, []);
 
   /** 登録（新規追加 / 更新） */
@@ -551,7 +553,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
               >
                 {isEditing ? "更新" : "追加"}
               </Button>
-              <Button type="primary" onClick={resetForm} disabled={saving}>
+              <Button onClick={resetForm} disabled={saving}>
                 クリア
               </Button>
             </Space>

@@ -1531,7 +1531,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   キャンセル
                 </Button>
               )}
-              <Button type="primary" onClick={clearForm}>
+              <Button onClick={clearForm}>
                 クリア
               </Button>
             </Space>

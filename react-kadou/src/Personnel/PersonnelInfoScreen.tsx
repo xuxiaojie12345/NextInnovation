@@ -545,8 +545,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     // 入力チェック（不正な値は送信しない）
     const noError = validateEmployeeNo(no);
     const rError = validateRole(role);
-    const nError =
-      name.trim() === "" ? t("E_KADOU_086") : validateName(name);
+    const nError = name.trim() === "" ? t("E_KADOU_086") : validateName(name);
     setEmployeeNoError(noError);
     setRoleError(rError);
     setNameError(nError);
@@ -618,8 +617,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     // 入力チェック（空欄・形式 NG はまとめて判定し、入力欄の下に赤字で表示する）
     const noError = validateEmployeeNo(no);
     const rError = validateRole(role);
-    const nError =
-      name.trim() === "" ? t("E_KADOU_086") : validateName(name);
+    const nError = name.trim() === "" ? t("E_KADOU_086") : validateName(name);
     // 所属は必須（登録済みの要員は所属変更不可のため対象外）
     const dError = !isExisting && !deptId;
     setEmployeeNoError(noError);
@@ -1178,9 +1176,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
             >
               {isExisting ? "更新" : "保存"}
             </Button>
-            <Button type="primary" onClick={handleReset}>
-              クリア
-            </Button>
+            <Button onClick={handleReset}>クリア</Button>
             {isExisting && (
               <Button danger icon={<DeleteOutlined />} onClick={handleDelete}>
                 削除

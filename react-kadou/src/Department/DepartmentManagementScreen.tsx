@@ -391,7 +391,10 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                 onChange={(v: DepartmentLocation) => {
                   setLocation(v);
                   if (fieldErrors.location)
-                    setFieldErrors((prev) => ({ ...prev, location: undefined }));
+                    setFieldErrors((prev) => ({
+                      ...prev,
+                      location: undefined,
+                    }));
                 }}
                 options={LOCATION_OPTIONS}
                 style={{ width: 140 }}
@@ -417,11 +420,15 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                   {isEditing ? "修正" : "登録"}
                 </Button>
                 {isEditing && (
-                  <Button type="primary"　onClick={handleResetForm} disabled={saving}>
+                  <Button
+                    type="primary"
+                    onClick={handleResetForm}
+                    disabled={saving}
+                  >
                     キャンセル
                   </Button>
                 )}
-                <Button type="primary" onClick={handleResetForm} disabled={saving}>
+                <Button onClick={handleResetForm} disabled={saving}>
                   クリア
                 </Button>
               </Space>
