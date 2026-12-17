@@ -27,6 +27,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
+  PlusOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import dayjs, { Dayjs } from "dayjs";
@@ -457,10 +458,10 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
             <div className="holiday-form-actions">
               <Button
                 type="primary"
-                icon={<CheckOutlined />}
+                icon={isEditing ? <CheckOutlined /> : <PlusOutlined />}
                 onClick={handleSubmit}
               >
-                {isEditing ? "更新" : "追加"}
+                {isEditing ? "更新" : "登録"}
               </Button>
               <Button onClick={handleResetForm}>クリア</Button>
             </div>

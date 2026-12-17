@@ -14,6 +14,7 @@ import {
 import {
   CheckOutlined,
   DeleteOutlined,
+  PlusOutlined,
   SearchOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
@@ -1117,11 +1118,11 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
           <Space wrap>
             <Button
               type={"primary"}
-              icon={<CheckOutlined />}
+              icon={isExisting ? <CheckOutlined /> : <PlusOutlined />}
               loading={saving}
               onClick={() => void handleSubmit()}
             >
-              {isExisting ? "更新" : "保存"}
+              {isExisting ? "更新" : "登録"}
             </Button>
             <Button onClick={handleReset}>クリア</Button>
             {isExisting && (

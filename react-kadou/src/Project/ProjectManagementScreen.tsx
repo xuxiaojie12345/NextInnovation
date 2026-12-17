@@ -1510,7 +1510,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                 loading={saving}
                 onClick={() => void handleSubmit()}
               >
-                {isEditing ? "修正" : "登録"}
+                {isEditing ? "更新" : "登録"}
               </Button>
               <Button onClick={clearForm}>クリア</Button>
             </Space>

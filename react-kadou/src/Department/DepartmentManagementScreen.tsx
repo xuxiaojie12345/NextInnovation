@@ -417,7 +417,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                   onClick={handleSubmit}
                   loading={saving}
                 >
-                  {isEditing ? "修正" : "登録"}
+                  {isEditing ? "更新" : "登録"}
                 </Button>
                 <Button onClick={handleResetForm} disabled={saving}>
                   クリア

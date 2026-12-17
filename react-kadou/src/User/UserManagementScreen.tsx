@@ -20,6 +20,7 @@ import {
 } from "antd";
 import type { TableColumnsType } from "antd";
 import {
+  CheckOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
@@ -554,11 +555,11 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <Space>
               <Button
                 type="primary"
-                icon={<PlusOutlined />}
+                icon={isEditing ? <CheckOutlined /> : <PlusOutlined />}
                 onClick={handleSubmit}
                 loading={saving}
               >
-                {isEditing ? "更新" : "追加"}
+                {isEditing ? "更新" : "登録"}
               </Button>
               <Button onClick={resetForm} disabled={saving}>
                 クリア
