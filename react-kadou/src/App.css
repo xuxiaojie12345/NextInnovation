@@ -55,6 +55,14 @@
   color: #666;
 }
 
+/* 入力項目の直下に表示するフロントエンドチェックのエラー（ログイン画面と同じ位置） */
+.field-error {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #ff4d4f;
+}
+
 /* 要員情報画面：タイトルの下に置く「社員情報 / 一括読み込む」 */
 .personnel-header-side {
   display: flex;

@@ -49,6 +49,12 @@ import type { DepartmentManagementScreenProps } from "./DepartmentManagementMode
 
 const { Title, Text } = Typography;
 
+/** フロントエンドチェックのエラー（入力項目の直下に表示する） */
+interface FieldErrors {
+  name?: string;
+  location?: string;
+}
+
 /**
  * 部門管理 画面（メニュー「部門管理」で切り替わる画面）
  * 部門と協力会社は同じマスタで平級に管理する（種別 = 部門 / 協力会社）。
@@ -85,6 +91,8 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   const [loading, setLoading] = useState(false);
   // 登録 / 修正 / 削除の実行中フラグ（二重送信防止）
   const [saving, setSaving] = useState(false);
+  // フロントエンドチェックのエラー（該当項目の下に表示する）
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   // 修正開始時にフォームへスクロールするための参照
   const formRef = useRef<HTMLDivElement>(null);
   // 最新の setDepartments を保持する ref。
@@ -129,6 +137,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
     setAlisa("");
     setKind("dept");
     setLocation(undefined);
+    setFieldErrors({});
   }, []);
 
   /** 修正（選択した部門をフォームへ読み込む） */
@@ -138,6 +147,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
     setAlisa(row.alisa ?? "");
     setKind(row.kind ?? "dept");
     setLocation(row.location);
+    setFieldErrors({});
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, []);
 
@@ -173,14 +183,14 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   /** 新規登録 / 修正の実行（名称・拠点は必須） */
   const handleSubmit = async () => {
     const trimmed = name.trim();
-    if (!trimmed) {
-      message.warning(messageInfo("W_KADOU_037", ["名称"]));
-      return;
-    }
-    if (!location) {
-      message.warning(messageInfo("W_KADOU_038", ["拠点"]));
-      return;
-    }
+    // フロントエンドのみのチェック結果は、画面上部のトーストではなく
+    // 該当入力項目の直下に表示する（ログイン画面と同じ位置）。
+    const nextErrors: FieldErrors = {};
+    if (!trimmed) nextErrors.name = messageInfo("W_KADOU_037", ["名称"]);
+    if (!location) nextErrors.location = messageInfo("W_KADOU_038", ["拠点"]);
+    setFieldErrors(nextErrors);
+    // ここで return することで location の型も絞り込まれる
+    if (!trimmed || !location) return;
     if (saving) return;
 
     const payload = {
@@ -330,7 +340,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
           className="screen-card dept-wide-card"
           extra={isEditing ? <Tag color="blue">修正中</Tag> : undefined}
         >
-          <Space wrap align="end" size="middle">
+          <Space wrap align="start" size="middle">
             <div>
               <div className="form-label">種別</div>
               <Select
@@ -347,11 +357,19 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                 placeholder="例：人事部／協力会社B"
                 value={name}
                 maxLength={20}
-                onChange={(e) => setName(e.target.value)}
+                status={fieldErrors.name ? "error" : undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (fieldErrors.name)
+                    setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                }}
                 onPressEnter={handleSubmit}
                 style={{ width: 220 }}
                 disabled={saving}
               />
+              {fieldErrors.name && (
+                <div className="field-error">{fieldErrors.name}</div>
+              )}
             </div>
             <div>
               <div className="form-label">部門別名</div>
@@ -370,28 +388,44 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
               <Select
                 placeholder="拠点を選択"
                 value={location}
-                onChange={(v: DepartmentLocation) => setLocation(v)}
+                onChange={(v: DepartmentLocation) => {
+                  setLocation(v);
+                  if (fieldErrors.location)
+                    setFieldErrors((prev) => ({ ...prev, location: undefined }));
+                }}
                 options={LOCATION_OPTIONS}
                 style={{ width: 140 }}
+                status={fieldErrors.location ? "error" : undefined}
                 disabled={saving}
               />
+              {fieldErrors.location && (
+                <div className="field-error">{fieldErrors.location}</div>
+              )}
             </div>
-            <Button
-              type="primary"
-              icon={isEditing ? <CheckOutlined /> : <PlusOutlined />}
-              onClick={handleSubmit}
-              loading={saving}
-            >
-              {isEditing ? "修正する" : "登録する"}
-            </Button>
-            {isEditing && (
-              <Button onClick={handleResetForm} disabled={saving}>
-                キャンセル
-              </Button>
-            )}
-            <Button type="text" onClick={handleResetForm} disabled={saving}>
-              クリア
-            </Button>
+            <div>
+              {/* 入力欄と高さを揃えるための見出し行（ラベルと同じ高さを確保する） */}
+              <div className="form-label" aria-hidden="true">
+                &nbsp;
+              </div>
+              <Space size="middle">
+                <Button
+                  type="primary"
+                  icon={isEditing ? <CheckOutlined /> : <PlusOutlined />}
+                  onClick={handleSubmit}
+                  loading={saving}
+                >
+                  {isEditing ? "修正" : "登録"}
+                </Button>
+                {isEditing && (
+                  <Button type="primary"　onClick={handleResetForm} disabled={saving}>
+                    キャンセル
+                  </Button>
+                )}
+                <Button type="primary" onClick={handleResetForm} disabled={saving}>
+                  クリア
+                </Button>
+              </Space>
+            </div>
           </Space>
         </Card>
       </div>

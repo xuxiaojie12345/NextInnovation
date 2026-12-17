@@ -2,7 +2,8 @@
 .user-form {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  /* 入力項目の下にエラーが出ても他の項目がずれないよう上揃えにする */
+  align-items: flex-start;
   gap: 12px;
 }
 
@@ -13,8 +14,12 @@
   min-width: 160px;
 }
 
+/* ボタン群：ラベル分の高さを空けて入力欄と高さを揃える */
 .user-form-actions {
   margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .user-note {

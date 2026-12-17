@@ -48,6 +48,13 @@ import type { UserManagementScreenProps } from "./UserManagementMode";
 
 const { Title, Text } = Typography;
 
+/** フロントエンドチェックのエラー（該当入力項目の直下に表示する） */
+interface FieldErrors {
+  userId?: string;
+  name?: string;
+  password?: string;
+}
+
 /** 職級（ロール）→ Tag 色 */
 const ROLE_COLOR: Record<UserRole, string> = {
   bucho: "blue",
@@ -85,6 +92,8 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const [loading, setLoading] = useState(false);
   // 登録 / 修正 / 削除の実行中フラグ（二重送信防止）
   const [saving, setSaving] = useState(false);
+  // フロントエンドチェックのエラー（該当項目の下に表示する）
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   // 所属部門マスタ（DBから取得。App のモックには dept-0001 形式で id が一致しないため、
   // 他の画面と同じく DB から取り直す）。
   const [deptMaster, setDeptMaster] = useState<Department[]>([]);
@@ -169,6 +178,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
     setRole("bucho");
     setDepartmentId(undefined);
     setPassword("");
+    setFieldErrors({});
   }, []);
 
   /** 行の編集開始 */
@@ -186,33 +196,35 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
           : undefined,
       );
       setPassword(user.password);
+      setFieldErrors({});
     },
     [deptOptions],
   );
+
+  /** 入力時に該当項目のエラーを消す */
+  const clearFieldError = useCallback((key: keyof FieldErrors) => {
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  }, []);
 
   /** 登録（新規追加 / 更新） */
   const handleSubmit = useCallback(async () => {
     const id = userId.trim();
     const nm = name.trim();
+    // フロントエンドのみのチェック結果は、画面上部のトーストではなく
+    // 該当入力項目の直下に表示する（ログイン画面と同じ位置）。
+    const nextErrors: FieldErrors = {};
     if (!id) {
-      message.warning(messageInfo("W_KADOU_040"));
-      return;
+      nextErrors.userId = messageInfo("W_KADOU_040");
+    } else if (!/^[A-Za-z0-9]+$/.test(id)) {
+      // ユーザーIDは半角英数字のみ許可（最大5文字。maxLengthで入力は制限済み）
+      nextErrors.userId = messageInfo("W_KADOU_039");
     }
-    // ユーザーIDは半角英数字のみ許可（最大5文字。maxLengthで入力は制限済み）
-    if (!/^[A-Za-z0-9]+$/.test(id)) {
-      message.warning(messageInfo("W_KADOU_039"));
-      return;
-    }
-    if (!nm) {
-      message.warning(messageInfo("W_KADOU_037", ["氏名"]));
-      return;
-    }
+    if (!nm) nextErrors.name = messageInfo("W_KADOU_037", ["氏名"]);
     // パスワード：ログイン画面と同じ検証ルール（必須・最大50文字・半角英数+記号のみ）
     const pwdMsg = validatePassword(password);
-    if (pwdMsg) {
-      message.warning(pwdMsg);
-      return;
-    }
+    if (pwdMsg) nextErrors.password = pwdMsg;
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     if (saving) return;
 
     setSaving(true);
@@ -449,9 +461,16 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
               value={userId}
               placeholder="例：adm01"
               maxLength={5}
-              onChange={(e) => setUserId(e.target.value)}
+              status={fieldErrors.userId ? "error" : undefined}
+              onChange={(e) => {
+                setUserId(e.target.value);
+                clearFieldError("userId");
+              }}
               disabled={saving || isEditing}
             />
+            {fieldErrors.userId && (
+              <div className="field-error">{fieldErrors.userId}</div>
+            )}
           </div>
           <div className="form-field">
             <span className="form-label">氏名</span>
@@ -459,9 +478,16 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
               value={name}
               placeholder="例：山田　一郎"
               maxLength={10}
-              onChange={(e) => setName(e.target.value)}
+              status={fieldErrors.name ? "error" : undefined}
+              onChange={(e) => {
+                setName(e.target.value);
+                clearFieldError("name");
+              }}
               disabled={saving}
             />
+            {fieldErrors.name && (
+              <div className="field-error">{fieldErrors.name}</div>
+            )}
           </div>
           <div className="form-field">
             <span className="form-label">職級</span>
@@ -500,23 +526,36 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
               autoComplete="new-password"
               value={password}
               maxLength={PASSWORD_MAX_LENGTH}
-              onChange={(e) => setPassword(e.target.value)}
+              status={fieldErrors.password ? "error" : undefined}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearFieldError("password");
+              }}
               disabled={saving}
             />
+            {fieldErrors.password && (
+              <div className="field-error">{fieldErrors.password}</div>
+            )}
           </div>
-          <Space className="user-form-actions">
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={handleSubmit}
-              loading={saving}
-            >
-              {isEditing ? "更新" : "追加"}
-            </Button>
-            <Button onClick={resetForm} disabled={saving}>
-              クリア
-            </Button>
-          </Space>
+          <div className="user-form-actions">
+            {/* 入力欄と高さを揃えるための見出し行（ラベルと同じ高さを確保する） */}
+            <span className="form-label" aria-hidden="true">
+              &nbsp;
+            </span>
+            <Space>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={handleSubmit}
+                loading={saving}
+              >
+                {isEditing ? "更新" : "追加"}
+              </Button>
+              <Button type="primary" onClick={resetForm} disabled={saving}>
+                クリア
+              </Button>
+            </Space>
+          </div>
         </div>
         <Text type="secondary" className="user-note">
           ※
