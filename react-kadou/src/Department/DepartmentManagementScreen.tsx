@@ -48,20 +48,14 @@ const LOCATION_OPTIONS: { value: DepartmentLocation; label: string }[] = [
 const kindLabelOf = (kind?: DepartmentKind): string =>
   kind === 'partner' ? '協力会社' : '部門';
 
+/** 種別の表示名（未設定は部門扱い） */
+const locationLabelOf = (location?: DepartmentLocation): string =>
+  location === 'JN' ? '済南' : '天津';
+
 interface DepartmentManagementScreenProps {
   /** 表示する年度 */
   year: number;
-  /** 部門マスタ（App 側で年度ごとに保持。協力会社も含む） */
-  departments: Department[];
   operatorId?: string | null;
-  /** 新規登録（部門IDは App 側で採番する） */
-  onAddDepartment: (
-    values: Pick<Department, 'name' | 'kind' | 'location'>,
-  ) => void;
-  /** 名称・拠点・種別の修正（部門IDは変更しない） */
-  onEditDepartment: (row: Department) => void;
-  /** 削除（要員・プロジェクト・稼働表行から参照されている場合は不可） */
-  onDeleteDepartment: (row: Department) => { ok: boolean; message?: string };
 }
 
 /**
@@ -76,11 +70,7 @@ interface DepartmentManagementScreenProps {
  */
 const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   year,
-  departments,
   operatorId,
-  onAddDepartment,
-  onEditDepartment,
-  onDeleteDepartment,
 }) => {
   // 名称（新規登録 / 修正で共用）
   const [name, setName] = useState('');
@@ -164,7 +154,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
         setEditingId((prev) => (prev === row.departmentId ? null : prev));
         message.success(
           messageInfo("I_KADOU_003", [
-            row.location,
+            locationLabelOf(row.location),
             kindLabelOf(row.kind),
             row.name,
           ]),
@@ -210,7 +200,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
 
     const payload = {
       name: trimmed,
-      departmentAlisa: departmentAlisa.trim() || "",
+      departmentAlisa: departmentAlisa.trim(),
       location,
       kind,
     };
@@ -227,13 +217,13 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
           prev.map((d) => (d.departmentId === editingId ? updated : d)),
         );
         message.success(
-          messageInfo("I_KADOU_002", [location, kindLabelOf(kind), trimmed]),
+          messageInfo("I_KADOU_002", [locationLabelOf(location), kindLabelOf(kind), trimmed]),
         );
       } else {
         const created = await addDepartment(year, payload, operatorId);
         setDepartment((prev) => [...prev, created]);
         message.success(
-          messageInfo("I_KADOU_001", [location, kindLabelOf(kind), trimmed]),
+          messageInfo("I_KADOU_001", [locationLabelOf(location), kindLabelOf(kind), trimmed]),
         );
       }
       handleResetForm();
@@ -371,7 +361,6 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                   onChange={(e) => setDepartmentAlisa(e.target.value)}
                   onPressEnter={handleSubmit}
                   style={{ width: 260 }}
-                  disabled={saving}
                 />
               </div>
               <div>

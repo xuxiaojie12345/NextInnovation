@@ -590,11 +590,7 @@ function App() {
     "department-manage": (
       <DepartmentManagementScreen
         year={selectedYear}
-        departments={store.departments}
         operatorId={currentUserId}
-        onAddDepartment={handleAddDepartment}
-        onEditDepartment={handleEditDepartment}
-        onDeleteDepartment={handleDeleteDepartment}
       />
     ),
     "project-manage": (
