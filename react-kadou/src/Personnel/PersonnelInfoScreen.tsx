@@ -479,7 +479,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         Modal.confirm({
           title: "社員番号が存在しません",
           content: `社員番号「${no}」は要員マスタに存在しません。新規要員として追加しますか？`,
-          okText: "追加する",
+          okText: "追加",
           cancelText: "キャンセル",
           onOk: () => {
             setVerifiedNo("");

@@ -743,15 +743,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
    * 修正モードは維持するため、項目を入力し直して「修正する」を押せる。
    */
   const clearForm = useCallback(() => {
-    setForm(EMPTY_FORM);
-    setFormErrors({});
-  }, []);
-
-  /**
-   * キャンセル：修正を中止して新規登録モードへ戻る（入力内容は消去）。
-   * クリアとの違いは「修正モードを解除するかどうか」。キャンセルは解除する。
-   */
-  const cancelEdit = useCallback(() => {
     setEditingKey(null);
     setForm(EMPTY_FORM);
     setFormErrors({});
