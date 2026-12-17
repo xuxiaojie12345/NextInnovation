@@ -13,6 +13,7 @@ import {
   Input,
   message,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Table,
@@ -56,6 +57,7 @@ import { apiErrorMessage } from "../utils/errorMessage";
 import { isApiError } from "../utils/ApiError";
 import { notifySystemError } from "../utils/systemError";
 import { messageInfo } from "../constants/messages";
+import { Overlay } from "antd/es/popconfirm/PurePanel";
 
 const { Title, Text } = Typography;
 
@@ -93,6 +95,8 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   const [submittingImport, setSubmittingImport] = useState(false);
 
   const isEditing = editingId !== null;
+
+  const [isDataFlg, setIsDataFlg] = useState<boolean>(false);
 
   useEffect(() => {
     if (!active) return;
@@ -140,12 +144,13 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
     setNewDate(null);
     setNewName("");
     setNewKind(null);
+    setIsDataFlg(false);
   }, []);
 
   /** 追加 or 更新（日付・名称は必須 / 同一日付は登録不可） */
   const handleSubmit = () => {
     if (!newDate) {
-      message.warning(messageInfo("W_KADOU_041"));
+      setIsDataFlg(true);
       return;
     }
 
@@ -364,15 +369,18 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
             >
               編集
             </Button>
-            <Button
-              type="text"
-              danger
-              size="small"
-              icon={<DeleteOutlined />}
-              onClick={() => handleDelete(row)}
+            <Popconfirm
+              title="削除の確認"
+              description={`「${row.date}」を削除しますか？`}
+              okText="削除"
+              cancelText="キャンセル"
+              okButtonProps={{ danger: true }}
+              onConfirm={() => handleDelete(row)}
             >
-              削除
-            </Button>
+              <Button type="text" danger size="small" icon={<DeleteOutlined />}>
+                削除
+              </Button>
+            </Popconfirm>
           </Space>
         ),
       },
@@ -401,18 +409,23 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           className="screen-card"
           extra={isEditing ? <Tag color="blue">編集中</Tag> : undefined}
         >
-          <Space wrap align="end" size="middle">
-            <div>
+          <div className="holiday-form-row">
+            <div className="holiday-form-field">
               <div className="form-label">日付（必須）</div>
               <DatePicker
                 value={newDate}
                 onChange={(d) => setNewDate(d)}
                 format="YYYY/MM/DD"
                 placeholder="日付を選択"
+                status={isDataFlg ? "error" : undefined}
                 style={{ width: 180 }}
               />
+              {/* 入力チェックのエラー：常に同じ高さの枠を確保し、表示されても行の高さを変えない */}
+              <div className="holiday-form-error">
+                {isDataFlg ? messageInfo("W_KADOU_041") : null}
+              </div>
             </div>
-            <div>
+            <div className="holiday-form-field">
               <div className="form-label">休日名称</div>
               <Input
                 placeholder="例：創立記念日"
@@ -422,8 +435,10 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 onPressEnter={handleSubmit}
                 style={{ width: 220 }}
               />
+              {/* 高さ合わせ用の空枠（日付のエラー枠と同じ高さ） */}
+              <div className="holiday-form-error" />
             </div>
-            <div>
+            <div className="holiday-form-field">
               <div className="form-label">区分</div>
               <Select
                 placeholder="例：会社休日"
@@ -432,19 +447,25 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 options={KIND_OPTIONS}
                 style={{ width: 140 }}
               />
+              <div className="holiday-form-error" />
             </div>
-            <Button
-              type="primary"
-              icon={<CheckOutlined />}
-              onClick={handleSubmit}
-            >
-              {isEditing ? "更新する" : "追加する"}
-            </Button>
-            {isEditing && <Button onClick={handleResetForm}>キャンセル</Button>}
-            <Button type="text" onClick={handleResetForm}>
-              クリア
-            </Button>
-          </Space>
+            {/* ボタン群：ラベル＋エラー枠の分だけ下げて入力欄と同じラインに揃える */}
+            <div className="holiday-form-actions">
+              <Button
+                type="primary"
+                icon={<CheckOutlined />}
+                onClick={handleSubmit}
+              >
+                {isEditing ? "更新" : "追加"}
+              </Button>
+              {isEditing && (
+                <Button onClick={handleResetForm}>キャンセル</Button>
+              )}
+              <Button type="primary" onClick={handleResetForm}>
+                クリア
+              </Button>
+            </div>
+          </div>
         </Card>
       </div>
 
@@ -487,7 +508,11 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
               一括読み込む
             </Button>
           </Upload>
-          <Button icon={<DownloadOutlined />} onClick={handleExport}>
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            onClick={handleExport}
+          >
             CSV出力
           </Button>
         </div>

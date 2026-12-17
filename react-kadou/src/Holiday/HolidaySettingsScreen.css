@@ -1,5 +1,44 @@
 /* ===== 休日設置 画面 ===== */
 
+/* 入力フォームの行（日付・休日名称・区分・ボタンを 1 本の水平ラインに揃える） */
+.holiday-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+/* ラベル＋入力欄＋エラー枠を縦に並べる 1 項目分のブロック */
+.holiday-form-field {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ラベルの高さを固定して、項目・ボタンの縦位置を安定させる */
+.holiday-form-field .form-label {
+  height: 22px;
+  line-height: 18px;
+  margin-bottom: 4px;
+}
+
+/* 入力チェックのエラー枠：常に同じ高さを確保し、表示されても行の高さを変えない */
+.holiday-form-error {
+  min-height: 24px;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  color: #ff4d4f;
+}
+
+/* ボタン群：ラベル（22px + 4px）の分だけ下げて入力欄と同じ高さに揃える */
+.holiday-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 26px;
+}
+
 .holiday-toolbar {
   display: flex;
   justify-content: flex-start;
