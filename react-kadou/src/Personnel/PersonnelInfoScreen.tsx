@@ -167,6 +167,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const [name, setName] = useState("");
   // 所属（編集可。部門マスタの departmentId）
   const [deptId, setDeptId] = useState<string | undefined>(undefined);
+  /**
+   * 所属の未選択エラーを表示するか。
+   * 登録（保存）を押したときに未選択だった場合だけ true にする。
+   * 所属を選択すると解除する。
+   */
+  const [deptError, setDeptError] = useState(false);
   // 一括読み込み：ファイル解析中フラグ
   const [importing, setImporting] = useState(false);
   // 一括読み込み：解析結果（プレビュー用。null = ダイアログ非表示）
@@ -202,9 +208,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   /** 削除処理（実行）中フラグ */
   const [deleting, setDeleting] = useState(false);
   /**
-   * 入力チェック結果（入力欄の下の赤字表示）は廃止した。
-   * 不備は「達したら入力不可」＋「弹窗」で知らせる（部門管理と同じ方式）。
+   * 入力チェック結果（入力欄の下に赤字で表示する）。
+   * '' = エラーなし。フォーカスが外れたタイミングで判定する。
    */
+  const [employeeNoError, setEmployeeNoError] = useState("");
+  const [roleError, setRoleError] = useState("");
+  const [nameError, setNameError] = useState("");
 
   /**
    * 直近の検索（または保存）が成功した社員番号。
@@ -310,110 +319,57 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const isExisting = isVerified && verifiedExists;
 
   // --- 入力チェック -----------------------------------------------
-  /**
-   * 入力欄の最大文字数。
-   * 上限に達したらそれ以上は入力できない（＝桁数チェックは行わない）。
-   */
-  const INPUT_LIMITS = {
-    employeeNo: 5,
-    role: 6,
-    name: 20,
-  } as const;
-
-  /**
-   * 入力値を上限で切り捨てて state へ反映する。
-   *
-   * NOTE: 上限に達した後は入力自体を受け付けない（`maxLength` と併用）。
-   *       上限を超える入力があっても弾窗は出さず、静かに切り捨てる。
-   *       また型（半角数字・半角英数など）では入力を制限しない
-   *       （規定外の文字も入力でき、保存時に型チェックで知らせる）。
-   */
-  const applyLimitedValue = (
-    raw: string,
-    max: number,
-    commit: (v: string) => void,
-  ) => {
-    commit(raw.length > max ? raw.slice(0, max) : raw);
-  };
-
-  /** 社員番号の入力（5 文字まで。文字種は制限しない） */
-  const handleEmployeeNoChange = (raw: string) => {
-    applyLimitedValue(raw, INPUT_LIMITS.employeeNo, (v) => {
-      setEmployeeNo(v);
-      // 検索済みの社員番号と変わったら「確認済み」状態を解除する
-      // （＝ボタンが「保存する」に戻り、削除ボタンも隠れる）
-      if (v.trim() !== verifiedNo) {
-        setVerifiedNo("");
-        setVerifiedExists(false);
-        // 社員番号が変わったら、前の社員の情報を残さないよう入力項目をクリアする
-        setRole("");
-        setName("");
-        setDeptId(undefined);
-        // 所属は再入力できるよう活性に戻す
-        setDeptLocked(false);
-        setOriginal(null);
-      }
-    });
-  };
-
-  /** 役割の入力（6 文字まで。文字種は制限しない） */
-  const handleRoleChange = (raw: string) => {
-    applyLimitedValue(raw, INPUT_LIMITS.role, setRole);
-  };
-
-  /** 名前の入力（20 文字まで） */
-  const handleNameChange = (raw: string) => {
-    applyLimitedValue(raw, INPUT_LIMITS.name, setName);
-  };
-
-  /**
-   * 入力内容の検証（画面の上から下の順）。
-   *
-   * 判定順：社員番号 → 役割 → 名前 → 所属
-   * 各項目は「未入力（必須）」→「形式（型）」の順で見る。
-   *
-   * NOTE: 不備は 1 件だけ返す（最初に見つかった項目で打ち切る）。
-   *       ユーザーが上から順に直していけるようにするため。
-   *
-   * @returns 最初の不備のメッセージ。問題なければ null
-   */
-  const findFirstInputProblem = (options: {
-    /** 所属の必須チェックを行うか（登録済みの要員は所属変更不可のため false） */
-    requireDepartment: boolean;
-  }): string | null => {
-    // 1) 社員番号：必須 → 5 桁以内の半角数字
-    const no = employeeNo.trim();
-    if (!no) return t("E_KADOU_082");
-    if (!/^[0-9]{1,5}$/.test(no)) return t("E_KADOU_083");
-
-    // 2) 役割：必須 → 6 桁以内の半角英数字
-    const roleValue = role.trim();
-    if (!roleValue) return t("E_KADOU_084");
-    if (!/^[a-zA-Z0-9]{1,6}$/.test(roleValue)) return t("E_KADOU_085");
-
-    // 3) 名前：必須 → 20 文字以内
-    const nameValue = name.trim();
-    if (!nameValue) return t("E_KADOU_086");
-    if (nameValue.length > INPUT_LIMITS.name) return t("E_KADOU_087");
-
-    // 4) 所属：必須
-    if (options.requireDepartment && !deptId) {
-      return t("W_KADOU_038", ["所属"]);
+  /** 社員番号：5 桁以内の半角数字のみ */
+  const validateEmployeeNo = (v: string): string => {
+    const value = v.trim();
+    if (value === "") return t("E_KADOU_082");
+    if (!/^[0-9]{1,5}$/.test(value)) {
+      return t("E_KADOU_083");
     }
-
-    return null;
+    return "";
   };
 
-  /**
-   * 最初の不備を画面へ知らせる。
-   *
-   * NOTE: 部門管理画面と完全に同じ表示方法（antd の message.warning）にする。
-   *       すなわち画面上部にメッセージ 1 文を表示し、数秒で自動的に消える。
-   *       タイトル黒体字もボタン（弾窗）も付けない。
-   */
-  const showInputProblem = (messageText: string | null) => {
-    if (!messageText) return;
-    message.warning(messageText);
+  /** 役割：必須・6 桁以内の半角英数字のみ */
+  const validateRole = (v: string): string => {
+    const value = v.trim();
+    if (value === "") return t("E_KADOU_084");
+    if (!/^[a-zA-Z0-9]{1,6}$/.test(value)) {
+      return t("E_KADOU_085");
+    }
+    return "";
+  };
+
+  /** 名前：20 文字以内 */
+  const validateName = (v: string): string => {
+    if (v.trim().length > 20) {
+      return t("E_KADOU_087");
+    }
+    return "";
+  };
+
+  /** 社員番号の入力チェック（フォーカスアウト時に呼ぶ） */
+  const handleEmployeeNoBlur = () => {
+    // 空欄はフォーカスアウト時にエラーにしない（必須エラーは送信時に出す）
+    if (employeeNo.trim() === "") {
+      setEmployeeNoError("");
+      return;
+    }
+    setEmployeeNoError(validateEmployeeNo(employeeNo));
+  };
+
+  /** 役割の入力チェック（フォーカスアウト時に呼ぶ） */
+  const handleRoleBlur = () => {
+    // 空欄はフォーカスアウト時にエラーにしない（必須エラーは送信時に出す）
+    if (role.trim() === "") {
+      setRoleError("");
+      return;
+    }
+    setRoleError(validateRole(role));
+  };
+
+  /** 名前の入力チェック（フォーカスアウト時に呼ぶ） */
+  const handleNameBlur = () => {
+    setNameError(validateName(name));
   };
 
   /**
@@ -430,9 +386,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     original.role !== (role.trim() || "要員") ||
     (!isExisting && original.deptId !== deptId);
 
-  /** 所属を選択したとき（未選択の警告は送信時に弾窗で出す） */
+  /** 所属を選択したら未選択エラーを解除する */
   const handleDeptChange = (v?: string) => {
     setDeptId(v);
+    if (v) setDeptError(false);
   };
 
   /** 入力値を初期化 */
@@ -441,6 +398,10 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setRole("");
     setName("");
     setDeptId(undefined);
+    setDeptError(false);
+    setEmployeeNoError("");
+    setRoleError("");
+    setNameError("");
     setDeptLocked(false);
     setVerifiedNo("");
     setVerifiedExists(false);
@@ -500,12 +461,13 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
   const handleLookup = async (rawNo: string) => {
     const no = rawNo.trim();
     if (!no) {
-      showInputProblem(t("E_KADOU_082"));
+      setEmployeeNoError(t("E_KADOU_082"));
       return;
     }
-    // 形式チェック（5 桁の半角数字）。NG の場合は検索しない
-    if (!/^[0-9]{1,5}$/.test(no)) {
-      showInputProblem(t("E_KADOU_083"));
+    // 形式チェック（5 桁以内の半角数字）。NG の場合は検索しない
+    const noError = validateEmployeeNo(no);
+    if (noError) {
+      setEmployeeNoError(noError);
       return;
     }
 
@@ -527,6 +489,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       setVerifiedExists(true);
       // 検索で存在が確認できたので所属は非活性（変更不可）にする
       setDeptLocked(true);
+      // 検索成功時は入力欄の値が DB の値に置き換わっているため、
+      // 直前の入力内容に対する赤字の警告をすべて解除する。
+      setEmployeeNoError("");
+      setRoleError("");
+      setNameError("");
+      setDeptError(false);
       // 検索成功時は、入力欄の値が DB の値に置き換わっている。
       // 注意：検索は入力チェック（形式）だけを行い、必須チェックは保存時に弾窗で出す。
       // 変更あり判定用に、検索時点の値をスナップショットしておく
@@ -574,14 +542,23 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
   /** 要員を DB へ保存する（新規追加／更新。画面遷移はしない） */
   const save = async (no: string, isNew: boolean) => {
-    // 入力チェック（最初の不備 1 件だけを弾窗で知らせる）
-    const problem = findFirstInputProblem({ requireDepartment: true });
-    if (problem) {
-      showInputProblem(problem);
+    // 入力チェック（不正な値は送信しない）
+    const noError = validateEmployeeNo(no);
+    const rError = validateRole(role);
+    const nError =
+      name.trim() === "" ? t("E_KADOU_086") : validateName(name);
+    setEmployeeNoError(noError);
+    setRoleError(rError);
+    setNameError(nError);
+    if (noError || rError || nError) {
       return;
     }
-    // 所属は必須（上のチェックで保証済み。TS の型絞り込み用に再確認する）
-    if (!deptId) return;
+
+    // 所属は必須（未選択のまま送信しない）
+    if (!deptId) {
+      setDeptError(true);
+      return;
+    }
     const selectedDeptId = deptId;
 
     setSaving(true);
@@ -638,13 +615,18 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
    */
   const handleSubmit = async () => {
     const no = employeeNo.trim();
-    // 入力チェック（最初の不備 1 件だけを弾窗で知らせる）
+    // 入力チェック（空欄・形式 NG はまとめて判定し、入力欄の下に赤字で表示する）
+    const noError = validateEmployeeNo(no);
+    const rError = validateRole(role);
+    const nError =
+      name.trim() === "" ? t("E_KADOU_086") : validateName(name);
     // 所属は必須（登録済みの要員は所属変更不可のため対象外）
-    const problem = findFirstInputProblem({
-      requireDepartment: !isExisting,
-    });
-    if (problem) {
-      showInputProblem(problem);
+    const dError = !isExisting && !deptId;
+    setEmployeeNoError(noError);
+    setRoleError(rError);
+    setNameError(nError);
+    setDeptError(dError);
+    if (noError || rError || nError || dError) {
       return;
     }
 
@@ -1078,8 +1060,19 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
               <Input
                 placeholder="例：10001"
                 value={employeeNo}
-                maxLength={INPUT_LIMITS.employeeNo}
-                onChange={(e) => handleEmployeeNoChange(e.target.value)}
+                maxLength={5}
+                status={employeeNoError ? "error" : undefined}
+                onChange={(e) => {
+                  const next = e.target.value.slice(0, 5);
+                  setEmployeeNo(next);
+                  // 検索済みの社員番号と変わったら「確認済み」状態を解除する
+                  // （＝ボタンが「保存する」に戻り、削除ボタンも隠れる）
+                  if (next.trim() !== verifiedNo) {
+                    setVerifiedNo("");
+                    setVerifiedExists(false);
+                  }
+                }}
+                onBlur={handleEmployeeNoBlur}
                 onPressEnter={() => void handleLookup(employeeNo)}
               />
               <Button
@@ -1090,25 +1083,44 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                 検索
               </Button>
             </Space.Compact>
+            {employeeNoError && (
+              <Text type="danger" style={{ fontSize: 12 }}>
+                {employeeNoError}
+              </Text>
+            )}
           </div>
           <div>
             <div className="form-label">役割（必須）</div>
             <Input
               placeholder="例：T11E03"
               value={role}
-              maxLength={INPUT_LIMITS.role}
-              onChange={(e) => handleRoleChange(e.target.value)}
+              maxLength={6}
+              status={roleError ? "error" : undefined}
+              onChange={(e) => setRole(e.target.value.slice(0, 6))}
+              onBlur={handleRoleBlur}
             />
+            {roleError && (
+              <Text type="danger" style={{ fontSize: 12 }}>
+                {roleError}
+              </Text>
+            )}
           </div>
           <div>
             <div className="form-label">名前（必須）</div>
             <Input
               placeholder="例：山田 花子"
               value={name}
-              maxLength={INPUT_LIMITS.name}
-              onChange={(e) => handleNameChange(e.target.value)}
+              maxLength={20}
+              status={nameError ? "error" : undefined}
+              onChange={(e) => setName(e.target.value.slice(0, 20))}
+              onBlur={handleNameBlur}
               onPressEnter={handleSubmit}
             />
+            {nameError && (
+              <Text type="danger" style={{ fontSize: 12 }}>
+                {nameError}
+              </Text>
+            )}
           </div>
           <div>
             <div className="form-label">所属（必須）</div>
@@ -1134,6 +1146,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                 label: departmentLabelOf(departments, d.departmentId),
               }))}
               disabled={deptLocked}
+              status={!deptLocked && deptError ? "error" : undefined}
               style={{ width: "100%" }}
             />
             {!deptLocked && !loadingDepartments && departments.length === 0 && (
@@ -1142,6 +1155,11 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                 style={{ fontSize: 12, marginTop: 4, display: "block" }}
               >
                 {departmentsError ? t("E_KADOU_088") : t("E_KADOU_089")}
+              </Text>
+            )}
+            {!deptLocked && deptError && (
+              <Text type="danger" style={{ fontSize: 12 }}>
+                所属を選択してください。
               </Text>
             )}
             {deptLocked && (
@@ -1158,14 +1176,14 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
               loading={saving}
               onClick={() => void handleSubmit()}
             >
-              {isExisting ? "更新する" : "保存する"}
+              {isExisting ? "更新" : "保存"}
             </Button>
-            <Button type="text" onClick={handleReset}>
+            <Button type="primary" onClick={handleReset}>
               クリア
             </Button>
             {isExisting && (
               <Button danger icon={<DeleteOutlined />} onClick={handleDelete}>
-                削除する
+                削除
               </Button>
             )}
           </Space>

@@ -174,11 +174,14 @@ const FIELD_LIMITS: Partial<Record<keyof ProjectFormValues, [number, string]>> =
     name: [100, "Project名称"],
   };
 
+/** フォームの入力エラー（キーごとの赤字メッセージ。'' = エラーなし） */
+type FormErrors = Partial<Record<keyof ProjectFormValues, string>>;
+
 /**
- * 1項目分の入力チェック（必須のみ）。
+ * 1項目分の入力チェック（必須）。
  *
- * NOTE: 桁数チェックは行わない。入力欄は maxLength により上限に達したら
- *       入力不可にしてあるため、桁数超過は発生しない。
+ * NOTE: フォーカスを失った時点（onBlur）でこの関数だけを呼び、
+ *       その項目の赤字メッセージを即時に出せるようにしている。
  *
  * @param key     チェック対象の項目
  * @param value   入力値
@@ -207,33 +210,29 @@ const validateField = (
 };
 
 /**
- * 入力値を検証し、最初の不備だけを返す。
- *
- * 判定順は画面の上から下・左から右：
- *   顧客 → 案件 → チーム → Subチーム → Project名称 → 所属部門 → 項目ID
- * ユーザーが上から順に直していけるよう、1 件見つかった時点で打ち切る。
- *
- * NOTE: 桁数チェックは行わない（入力欄の maxLength で入力自体を止めるため）。
+ * 入力値を検証する（必須チェック）。
+ * 1項目ずつ validateField に委譲し、画面全体のエラー表を組み立てる。
  */
-const findFirstFormProblem = (
+const validateForm = (
   form: ProjectFormValues,
   options: { required: boolean },
-): string | null => {
-  /** 画面の表示順（上→下 / 左→右） */
-  const order: Array<keyof ProjectFormValues> = [
-    "customer",
-    "caseName",
-    "team",
-    "subTeam",
-    "name",
-    "departmentId",
-    "projectCode",
-  ];
-  for (const key of order) {
+): FormErrors => {
+  const errors: FormErrors = {};
+
+  // NOTE: 必須項目（所属部門など）は FIELD_LIMITS に無い場合があるため、
+  //       FIELD_LIMITS のキーだけを走査すると必須チェックが漏れる。
+  //       両者のキーを合わせて 1 回ずつ検証する。
+  const keys = new Set<keyof ProjectFormValues>([
+    ...(Object.keys(FIELD_LIMITS) as Array<keyof ProjectFormValues>),
+    ...REQUIRED_FIELDS.map(([k]) => k),
+  ]);
+
+  keys.forEach((key) => {
     const message = validateField(key, form[key], options);
-    if (message) return message;
-  }
-  return null;
+    if (message) errors[key] = message;
+  });
+
+  return errors;
 };
 
 /** 一括読み込みの1行を API 送信形式へ変換する */
@@ -698,6 +697,9 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     form.subTeam,
   );
 
+  /** フォームの入力エラー（入力欄の下に赤字で表示する） */
+  const [formErrors, setFormErrors] = useState<FormErrors>({});
+
   /**
    * フォームの1項目を更新する。
    *
@@ -714,6 +716,26 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       next = value.slice(0, limit[0]) as ProjectFormValues[K];
     }
     setForm((prev) => ({ ...prev, [key]: next }));
+    // 入力し直したらその項目のエラーを解除する
+    setFormErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  };
+
+  /**
+   * 入力欄からフォーカスが外れたときに、その項目の必須チェックを行い、
+   * 問題があれば赤字メッセージを即時表示する。
+   *
+   * NOTE: 必須チェックはここでは行わない（入力途中に「入力してください」が
+   *       出ると煩わしいため）。必須チェックは「登録」「修正」押下時に
+   *       validateForm(required: true) でまとめて判定する。
+   *       部門（Select）は選択時に値が入るため対象外（onBlur を付けていない）。
+   */
+  const handleBlur = (key: keyof ProjectFormValues) => {
+    const message = validateField(key, form[key], { required: false });
+    setFormErrors((prev) => {
+      // 変化なしなら再レンダーを避ける
+      if (prev[key] === message) return prev;
+      return { ...prev, [key]: message };
+    });
   };
 
   /**
@@ -722,6 +744,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
    */
   const clearForm = useCallback(() => {
     setForm(EMPTY_FORM);
+    setFormErrors({});
   }, []);
 
   /**
@@ -731,6 +754,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const cancelEdit = useCallback(() => {
     setEditingKey(null);
     setForm(EMPTY_FORM);
+    setFormErrors({});
   }, []);
 
   /**
@@ -739,6 +763,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
   const handleResetForm = useCallback(() => {
     setEditingKey(null);
     setForm(EMPTY_FORM);
+    setFormErrors({});
   }, []);
 
   /** 修正（選択したプロジェクトをフォームへ読み込む） */
@@ -757,6 +782,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       validFlg: row.validFlg,
       educationFlg: row.educationFlg,
     });
+    setFormErrors({});
     // 修正ボタン押下時は画面を最上部（初期表示位置）へ戻す。
     // NOTE: scrollIntoView だとフォーム位置までしか戻らないため使わない。
     //       対象要素が画面内にあると何もしないなど挙動も環境依存になる。
@@ -784,27 +810,12 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     [year, reloadProjects, clearForm],
   );
 
-  /**
-   * 入力の不備を画面へ知らせる。
-   *
-   * NOTE: 部門管理画面と完全に同じ表示方法（antd の message.warning）にする。
-   *       すなわち画面上部にメッセージ 1 文を表示し、数秒で自動的に消える。
-   *       タイトル黒体字もボタン（弾窗）も付けない。
-   */
-  const showInputProblem = (messageText: string) => {
-    message.warning(messageText);
-  };
-
   /** 新規登録 / 修正の実行（DB の jn_project_master へ保存する） */
   const handleSubmit = async () => {
-    // 入力チェック（必須）。最初の不備 1 件だけを弾窗で知らせる
-    // NOTE: 桁数チェックは入力欄の maxLength で入力自体を止めているため行わない。
-    //       弾窗はタイトル・リスト・ボタンを付けず、メッセージ 1 文だけを表示する。
-    const problem = findFirstFormProblem(form, { required: true });
-    if (problem) {
-      showInputProblem(problem);
-      return;
-    }
+    // 入力チェック（必須）。不正な場合は入力欄の下に赤字で表示する
+    const errors = validateForm(form, { required: true });
+    setFormErrors(errors);
+    if (Object.values(errors).some(Boolean)) return;
 
     const payload: ProjectApiInfo = {
       customer: form.customer.trim(),
@@ -1314,8 +1325,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   placeholder="例：桜井商事"
                   value={form.customer}
                   maxLength={FIELD_LIMITS.customer?.[0]}
+                  status={formErrors.customer ? "error" : undefined}
                   onChange={(e) => setField("customer", e.target.value)}
+                  onBlur={() => handleBlur("customer")}
                 />
+                {formErrors.customer && (
+                  <Text type="danger" style={{ fontSize: 12 }}>
+                    {formErrors.customer}
+                  </Text>
+                )}
               </div>
               <div>
                 <div className="form-label">案件（必須）</div>
@@ -1323,8 +1341,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   placeholder="例：基幹刷新"
                   value={form.caseName}
                   maxLength={FIELD_LIMITS.caseName?.[0]}
+                  status={formErrors.caseName ? "error" : undefined}
                   onChange={(e) => setField("caseName", e.target.value)}
+                  onBlur={() => handleBlur("caseName")}
                 />
+                {formErrors.caseName && (
+                  <Text type="danger" style={{ fontSize: 12 }}>
+                    {formErrors.caseName}
+                  </Text>
+                )}
               </div>
               {/* チーム / Subチーム は隣接して各半分の幅で表示する */}
               <div className="project-field-pair">
@@ -1334,8 +1359,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                     placeholder="例：第一"
                     value={form.team}
                     maxLength={FIELD_LIMITS.team?.[0]}
+                    status={formErrors.team ? "error" : undefined}
                     onChange={(e) => setField("team", e.target.value)}
+                    onBlur={() => handleBlur("team")}
                   />
+                  {formErrors.team && (
+                    <Text type="danger" style={{ fontSize: 12 }}>
+                      {formErrors.team}
+                    </Text>
+                  )}
                 </div>
                 <div>
                   <div className="form-label">Subチーム（任意）</div>
@@ -1343,8 +1375,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                     placeholder="例：A"
                     value={form.subTeam}
                     maxLength={FIELD_LIMITS.subTeam?.[0]}
+                    status={formErrors.subTeam ? "error" : undefined}
                     onChange={(e) => setField("subTeam", e.target.value)}
+                    onBlur={() => handleBlur("subTeam")}
                   />
+                  {formErrors.subTeam && (
+                    <Text type="danger" style={{ fontSize: 12 }}>
+                      {formErrors.subTeam}
+                    </Text>
+                  )}
                 </div>
               </div>
               <div>
@@ -1353,8 +1392,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   placeholder="例：次期基幹システム"
                   value={form.name}
                   maxLength={FIELD_LIMITS.name?.[0]}
+                  status={formErrors.name ? "error" : undefined}
                   onChange={(e) => setField("name", e.target.value)}
+                  onBlur={() => handleBlur("name")}
                 />
+                {formErrors.name && (
+                  <Text type="danger" style={{ fontSize: 12 }}>
+                    {formErrors.name}
+                  </Text>
+                )}
               </div>
               <div className="project-field-abbr">
                 <div className="form-label">略称（自動生成・編集不可）</div>
@@ -1388,6 +1434,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   options={departmentOptions}
                   // ドロップダウンの表示件数を 5 件に固定（1 件 = 32px）
                   listHeight={160}
+                  status={formErrors.departmentId ? "error" : undefined}
                   style={{ width: "100%" }}
                 />
                 {/*
@@ -1408,6 +1455,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                       」が部門マスタにありません。選択し直してください。
                     </Text>
                   )}
+                {formErrors.departmentId && (
+                  <Text
+                    type="danger"
+                    className="project-field-dept-error"
+                    style={{ fontSize: 12 }}
+                  >
+                    {formErrors.departmentId}
+                  </Text>
+                )}
               </div>
               {/*
                 項目ID / 有効稼働 / 教育かどうか は 2 行目にまとめて表示する。
@@ -1420,8 +1476,15 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                     placeholder="例：P26007"
                     value={form.projectCode}
                     maxLength={FIELD_LIMITS.projectCode?.[0]}
+                    status={formErrors.projectCode ? "error" : undefined}
                     onChange={(e) => setField("projectCode", e.target.value)}
+                    onBlur={() => handleBlur("projectCode")}
                   />
+                  {formErrors.projectCode && (
+                    <Text type="danger" style={{ fontSize: 12 }}>
+                      {formErrors.projectCode}
+                    </Text>
+                  )}
                 </div>
                 {/* 有効稼働 / 教育かどうか は隣接して各半分の幅で表示する */}
                 <div className="project-field-pair">
@@ -1461,10 +1524,14 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                 loading={saving}
                 onClick={() => void handleSubmit()}
               >
-                {isEditing ? "修正する" : "登録する"}
+                {isEditing ? "修正" : "登録"}
               </Button>
-              {isEditing && <Button onClick={cancelEdit}>キャンセル</Button>}
-              <Button type="text" onClick={clearForm}>
+              {isEditing && (
+                <Button type="primary" onClick={cancelEdit}>
+                  キャンセル
+                </Button>
+              )}
+              <Button type="primary" onClick={clearForm}>
                 クリア
               </Button>
             </Space>
