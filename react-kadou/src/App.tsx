@@ -34,13 +34,14 @@ import {
 } from "./data/departmentRules";
 import {
   AVAILABLE_YEARS,
-  Holiday,
+  // Holiday,
   YearStore,
   currentYear,
   getYearSummary,
 } from "./data/yearStore";
 import { WorkStatusPayload, kadouRepository } from "./data/kadouRepository";
 import "./App.css";
+import { Holiday } from "./Holiday/HolidaySettingMode";
 
 /** アプリが保持する年度（選択範囲 + 当年。当年が範囲外でも動くようにする） */
 const INITIAL_YEARS: number[] = AVAILABLE_YEARS.includes(currentYear())
@@ -617,7 +618,9 @@ function App() {
         year={selectedYear}
         holidays={store.holidays}
         setHolidays={setYearHolidays}
-      />
+        currentUserId={currentUserId}
+        active={activeView === "holiday-settings"}
+        />
     ),
     "user-manage": (
       <UserManagementScreen

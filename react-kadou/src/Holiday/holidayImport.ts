@@ -18,31 +18,13 @@
  *   - 区分が空・未知の場合は「会社休日」として取り込む（警告）
  */
 import dayjs from 'dayjs';
-import { HolidayKind } from '../data/yearStore';
 import {
   normalizeKey,
   readSpreadsheetFile,
 } from '../Personnel/personnelImport';
-
-/** 一括読み込みで受け取る1件分の休日情報 */
-export interface HolidayImportRow {
-  /** 日付（'YYYY-MM-DD'） */
-  date: string;
-  /** 休日名称 */
-  name: string;
-  /** 区分 */
-  kind: HolidayKind;
-}
-
-/** 一括読み込みの結果 */
-export interface HolidayImportResult {
-  /** 取り込み対象になった休日情報（日付は一意） */
-  rows: HolidayImportRow[];
-  /** 取り込めなかった行の警告（「n行目：〜」形式） */
-  warnings: string[];
-  /** 読み取り元の説明（結果メッセージ用。例：'Excel(.xlsx) / シート:Sheet1'） */
-  source: string;
-}
+import { HolidayImportResult, HolidayImportRow, HolidayKind } from './HolidaySettingMode';
+import { messageInfo } from '../constants/messages';
+import { HEADER_ALIASES } from '../constants/options';
 
 /** ファイル選択ダイアログで許可する拡張子 */
 export const HOLIDAY_IMPORT_ACCEPT =
@@ -54,13 +36,6 @@ export const HOLIDAY_IMPORT_ACCEPT =
 export const HOLIDAY_IMPORT_FORMAT_HINT =
   '形式：日付／名称／区分（1行目は見出し行）。日付は YYYY-MM-DD / YYYY/MM/DD、Excel の日付セルに対応。同じ日付は上書きします。';
 
-/** 見出し（列名）の候補。表記ゆれを吸収して判定する */
-const HEADER_ALIASES: Record<keyof HolidayImportRow, string[]> = {
-  date: ['日付', '休日', '休日付', 'date'],
-  name: ['名称', '休日名称', '名前', 'name'],
-  kind: ['区分', '種別', 'kind', 'type'],
-};
-
 /** 見出し行が見出しと判定されるのに必要な一致数（誤検出を避ける） */
 const HEADER_MATCH_MIN = 2;
 
@@ -68,7 +43,7 @@ const HEADER_MATCH_MIN = 2;
 const HEADER_SEARCH_ROWS = 5;
 
 /** 項目の並び（見出し行が無い場合のフォールバック） */
-const FIELD_ORDER: Array<keyof HolidayImportRow> = ['date', 'name', 'kind'];
+const FIELD_ORDER: Array<keyof HolidayImportRow> = ['date'];
 
 /** 区分の表記ゆれを吸収する */
 const KIND_ALIASES: Record<string, HolidayKind> = {
@@ -78,12 +53,6 @@ const KIND_ALIASES: Record<string, HolidayKind> = {
   companyholiday: '会社休日',
   振替休日: '振替休日',
   代休: '振替休日',
-};
-
-/** 文字列の区分を HolidayKind へ変換する（未知は null） */
-const parseKind = (raw: string): HolidayKind | null => {
-  const key = normalizeKey(raw);
-  return key ? KIND_ALIASES[key] ?? null : null;
 };
 
 /** Excel の日付シリアル値を 'YYYY-MM-DD' へ変換する */
@@ -171,7 +140,9 @@ const buildRows = (
   source: string,
 ): HolidayImportResult => {
   const warnings: string[] = [];
+  const error: string[] = [];
   const rows: HolidayImportRow[] = [];
+  
 
   // 見出し行を探す（見つからない場合は先頭から FIELD_ORDER の並びとみなす）
   let headerIndex = -1;
@@ -195,65 +166,35 @@ const buildRows = (
     if (index <= headerIndex) return;
     const lineNo = index + 1;
 
-    const rawDate = (row[columns.date] ?? '').trim();
-    const name = (row[columns.name] ?? '').trim();
-    const rawKind = (row[columns.kind] ?? '').trim();
+    const rawDate = (row[columns.date] ?? "").trim();
 
     // 完全な空行はスキップする
-    if (!rawDate && !name && !rawKind) return;
+    if (!rawDate) return;
 
     if (!rawDate) {
-      warnings.push(`${lineNo}行目：日付が空のため取り込みませんでした`);
+      warnings.push(messageInfo("I_KADOU_019", [lineNo]));
       return;
     }
 
     const date = parseDateValue(rawDate);
     if (!date) {
-      warnings.push(
-        `${lineNo}行目：日付「${rawDate}」を解釈できませんでした`,
-      );
+      warnings.push(messageInfo("I_KADOU_020", [lineNo, rawDate]));
       return;
-    }
-
-    // 選択中年度以外は取り込まない（年度ごとのデータのため）
-    if (dayjs(date).year() !== year) {
-      warnings.push(
-        `${lineNo}行目：${date} は ${year}年度外のため取り込みませんでした`,
-      );
-      return;
-    }
-
-    if (!name) {
-      warnings.push(`${lineNo}行目：名称が空のため取り込みませんでした`);
-      return;
-    }
-
-    // 区分が空・未知の場合は「会社休日」として取り込む
-    let kind = parseKind(rawKind);
-    if (!kind) {
-      kind = '会社休日';
-      warnings.push(
-        rawKind
-          ? `${lineNo}行目：区分「${rawKind}」を認識できないため会社休日として取り込みました`
-          : `${lineNo}行目：区分が空のため会社休日として取り込みました`,
-      );
     }
 
     // ファイル内で同じ日付が複数ある場合は後ろの行を優先する
     const duplicate = indexByDate.get(date);
     if (duplicate !== undefined) {
-      warnings.push(
-        `${lineNo}行目：日付 ${date} が重複しています（後ろの行を優先）`,
-      );
-      rows[duplicate] = { date, name, kind };
+      error.push(messageInfo("E_KADOU_055", [lineNo, date]));
+      rows[duplicate] = { date };
       return;
     }
 
     indexByDate.set(date, rows.length);
-    rows.push({ date, name, kind });
+    rows.push({ date });
   });
 
-  return { rows, warnings, source };
+  return { rows, warnings, error, source };
 };
 
 /**
