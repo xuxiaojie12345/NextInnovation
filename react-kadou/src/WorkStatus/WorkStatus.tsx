@@ -175,6 +175,17 @@ const yearEndMondayOf = (year: number): Dayjs =>
   mondayOf(dayjs(`${year}-12-31`));
 
 /**
+ * 週列ヘッダーの日付表示（月曜〜日曜）。
+ * 年をまたぐ週だけ年の下2桁を付け（例: 25/12/28〜 26/1/3）、
+ * 同年内の週は従来どおり月日のみ（例: 1/4〜 1/10）とする。
+ */
+const formatWeekHeadLabel = (w: WeekCol): string => {
+  const crossesYear = w.monday.year() !== w.sunday.year();
+  const fmt = crossesYear ? "YY/M/D" : "M/D";
+  return `${w.monday.format(fmt)}〜 ${w.sunday.format(fmt)}`;
+};
+
+/**
  * 「社員番号」セルの入力欄
  * 入力確定（フォーカスアウト / Enter）時に重複チェックを行い、
  * 処理中止（戻り値 false）の場合は表示を元の値に戻す。
@@ -3355,9 +3366,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         children: g.weeks.map((w) => ({
           title: (
             <div className="week-head">
-              <div>
-                {w.monday.format("M/D")}〜 {w.sunday.format("M/D")}
-              </div>
+              <div>{formatWeekHeadLabel(w)}</div>
             </div>
           ),
           key: w.key,
@@ -3386,7 +3395,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                   : null
               }
               openKey={visible ? 1 : 0}
-              columnTitle={`${w.monday.format("M/D")}〜${w.sunday.format("M/D")}`}
+              columnTitle={formatWeekHeadLabel(w)}
               filterActive={isWeekFilterActive(w.key)}
               onClearFilter={() => {
                 setWeekProjectFilter((prev) => {
