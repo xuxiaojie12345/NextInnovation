@@ -458,38 +458,43 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         <div className="user-form">
           <div className="form-field">
             <span className="form-label">ユーザーID</span>
-            <Input
-              autoComplete="new-userId"
-              value={userId}
-              placeholder="例：adm01"
-              maxLength={5}
-              status={fieldErrors.userId ? "error" : undefined}
-              onChange={(e) => {
-                setUserId(e.target.value);
-                clearFieldError("userId");
-              }}
-              disabled={saving || isEditing}
-            />
-            {fieldErrors.userId && (
-              <div className="field-error">{fieldErrors.userId}</div>
-            )}
+            {/* 入力欄とエラー文を同じブロックの通常フローに置いて間隔を揃える */}
+            <div className="user-form-control">
+              <Input
+                autoComplete="new-userId"
+                value={userId}
+                placeholder="例：adm01"
+                maxLength={5}
+                status={fieldErrors.userId ? "error" : undefined}
+                onChange={(e) => {
+                  setUserId(e.target.value);
+                  clearFieldError("userId");
+                }}
+                disabled={saving || isEditing}
+              />
+              {fieldErrors.userId && (
+                <div className="field-error">{fieldErrors.userId}</div>
+              )}
+            </div>
           </div>
           <div className="form-field">
             <span className="form-label">氏名</span>
-            <Input
-              value={name}
-              placeholder="例：山田　一郎"
-              maxLength={10}
-              status={fieldErrors.name ? "error" : undefined}
-              onChange={(e) => {
-                setName(e.target.value);
-                clearFieldError("name");
-              }}
-              disabled={saving}
-            />
-            {fieldErrors.name && (
-              <div className="field-error">{fieldErrors.name}</div>
-            )}
+            <div className="user-form-control">
+              <Input
+                value={name}
+                placeholder="例：山田　一郎"
+                maxLength={10}
+                status={fieldErrors.name ? "error" : undefined}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearFieldError("name");
+                }}
+                disabled={saving}
+              />
+              {fieldErrors.name && (
+                <div className="field-error">{fieldErrors.name}</div>
+              )}
+            </div>
           </div>
           <div className="form-field">
             <span className="form-label">職級</span>
@@ -523,21 +528,23 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
           </div>
           <div className="form-field">
             <span className="form-label">パスワード</span>
-            <Input.Password
-              placeholder="例：password123"
-              autoComplete="new-password"
-              value={password}
-              maxLength={PASSWORD_MAX_LENGTH}
-              status={fieldErrors.password ? "error" : undefined}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                clearFieldError("password");
-              }}
-              disabled={saving}
-            />
-            {fieldErrors.password && (
-              <div className="field-error">{fieldErrors.password}</div>
-            )}
+            <div className="user-form-control">
+              <Input.Password
+                placeholder="例：password123"
+                autoComplete="new-password"
+                value={password}
+                maxLength={PASSWORD_MAX_LENGTH}
+                status={fieldErrors.password ? "error" : undefined}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearFieldError("password");
+                }}
+                disabled={saving}
+              />
+              {fieldErrors.password && (
+                <div className="field-error">{fieldErrors.password}</div>
+              )}
+            </div>
           </div>
           <div className="user-form-actions">
             {/* 入力欄と高さを揃えるための見出し行（ラベルと同じ高さを確保する） */}

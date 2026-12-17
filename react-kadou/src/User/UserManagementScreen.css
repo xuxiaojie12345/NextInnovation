@@ -14,6 +14,21 @@
   min-width: 160px;
 }
 
+/* 入力欄＋エラー文（同じブロックの通常フローに並べて間隔を揃える） */
+.user-form-control {
+  display: block;
+}
+
+/*
+ * エラー文の間隔を要員情報画面に合わせる。
+ * 要員情報画面は入力欄の直後に行高 1.5714 のエラー文を置いており、
+ * 入力欄の下端から文字の上端まで 3px になる（その分を上マージンで補う）。
+ */
+.user-form .field-error {
+  margin-top: 2px;
+  line-height: 1.5714285714;
+}
+
 /* ボタン群：ラベル分の高さを空けて入力欄と高さを揃える */
 .user-form-actions {
   margin-left: auto;

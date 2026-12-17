@@ -412,17 +412,25 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           <div className="holiday-form-row">
             <div className="holiday-form-field">
               <div className="form-label">日付（必須）</div>
-              <DatePicker
-                value={newDate}
-                onChange={(d) => setNewDate(d)}
-                format="YYYY/MM/DD"
-                placeholder="日付を選択"
-                status={isDataFlg ? "error" : undefined}
-                style={{ width: 180 }}
-              />
-              {/* 入力チェックのエラー：常に同じ高さの枠を確保し、表示されても行の高さを変えない */}
-              <div className="holiday-form-error">
-                {isDataFlg ? messageInfo("W_KADOU_041") : null}
+              <div className="holiday-form-control">
+                <DatePicker
+                  value={newDate}
+                  onChange={(d) => setNewDate(d)}
+                  format="YYYY/MM/DD"
+                  placeholder="日付を選択"
+                  status={isDataFlg ? "error" : undefined}
+                  style={{ width: 180 }}
+                />
+                {/*
+                  入力チェックのエラー：要員情報画面のエラー表示と同じ間隔で出す。
+                  入力欄とエラー文を同じブロック内の通常フローに置くことで間隔を揃える。
+                  行の高さは部門管理画面と同じく、エラーが出たときだけ伸びる。
+                */}
+                {isDataFlg && (
+                  <div className="holiday-form-error">
+                    {messageInfo("W_KADOU_041")}
+                  </div>
+                )}
               </div>
             </div>
             <div className="holiday-form-field">
@@ -435,8 +443,6 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 onPressEnter={handleSubmit}
                 style={{ width: 220 }}
               />
-              {/* 高さ合わせ用の空枠（日付のエラー枠と同じ高さ） */}
-              <div className="holiday-form-error" />
             </div>
             <div className="holiday-form-field">
               <div className="form-label">区分</div>
@@ -447,7 +453,6 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
                 options={KIND_OPTIONS}
                 style={{ width: 140 }}
               />
-              <div className="holiday-form-error" />
             </div>
             {/* ボタン群：ラベル＋エラー枠の分だけ下げて入力欄と同じラインに揃える */}
             <div className="holiday-form-actions">
