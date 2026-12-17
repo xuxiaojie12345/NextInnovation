@@ -419,11 +419,6 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                 >
                   {isEditing ? "修正" : "登録"}
                 </Button>
-                {isEditing && (
-                  <Button onClick={handleResetForm} disabled={saving}>
-                    キャンセル
-                  </Button>
-                )}
                 <Button onClick={handleResetForm} disabled={saving}>
                   クリア
                 </Button>

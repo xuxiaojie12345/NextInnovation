@@ -462,9 +462,6 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
               >
                 {isEditing ? "更新" : "追加"}
               </Button>
-              {isEditing && (
-                <Button onClick={handleResetForm}>キャンセル</Button>
-              )}
               <Button onClick={handleResetForm}>クリア</Button>
             </div>
           </div>

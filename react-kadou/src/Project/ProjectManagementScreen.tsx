@@ -1521,7 +1521,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
               >
                 {isEditing ? "修正" : "登録"}
               </Button>
-              {isEditing && <Button onClick={cancelEdit}>キャンセル</Button>}
               <Button onClick={clearForm}>クリア</Button>
             </Space>
           </Card>
