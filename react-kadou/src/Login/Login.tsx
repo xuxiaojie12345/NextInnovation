@@ -123,6 +123,10 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
             rules={[
               { required: true, message: "パスワードを入力してください。" },
               {
+                pattern: /^[\x21-\x7E]+$/,
+                message: "パスワードは半角英数字と記号で入力してください。",
+              },
+              {
                 max: 50,
                 message: "パスワードは50文字以内で入力してください。",
               },
@@ -143,30 +147,6 @@ const Login: React.FC<LoginProps> = ({ users, departments, onLogin }) => {
             ログイン
           </Button>
         </Form>
-
-        {/* テスト用アカウント（モックのため画面上に案内する） */}
-        {/* <div className="login-hint">
-          <Text type="secondary">
-            テスト用アカウント（パスワードはすべて <code>pass1234</code>）
-          </Text>
-          <ul className="login-hint-list">
-            {users.map((u) => (
-              <li key={u.userId}>
-                <Tag color={ROLE_COLOR[u.role]}>{u.roleLabel}</Tag>
-                <code>{u.userId}</code>
-                <Text type="secondary">
-                  {u.name}
-                  {u.departmentId
-                    ? `（${departmentNameOf(departments, u.departmentId)}）`
-                    : ""}
-                </Text>
-              </li>
-            ))}
-          </ul>
-          <Paragraph type="secondary" className="login-hint-note">
-            ※部長はログイン直後に自部門のデータを表示します。他の部門も選んで閲覧できます（権限ではなく表示の既定値）。
-          </Paragraph>
-        </div> */}
       </Card>
     </div>
   );

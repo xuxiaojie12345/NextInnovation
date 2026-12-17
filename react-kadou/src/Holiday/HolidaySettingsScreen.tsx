@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   Card,
@@ -11,6 +11,8 @@ import {
   Tag,
   Typography,
   Upload,
+  Modal,
+  Alert,
 } from 'antd';
 import type { TableColumnsType } from 'antd';
 import {
@@ -21,46 +23,33 @@ import {
   UploadOutlined,
 } from '@ant-design/icons';
 import dayjs, { Dayjs } from 'dayjs';
-import { Holiday, HolidayKind } from '../data/yearStore';
 import {
+  HOLIDAY_KINDS as KINDS,
+  HOLIDAY_KIND_OPTIONS as KIND_OPTIONS,
+  formatDate,
+  csvEscape,
+  KIND_COLOR,
   HOLIDAY_IMPORT_ACCEPT,
+} from "../constants/options";
+import {
   HOLIDAY_IMPORT_FORMAT_HINT,
   parseHolidayFile,
 } from './holidayImport';
 import './HolidaySettingsScreen.css';
+import { notifySystemError } from "../utils/systemError";
+import { apiErrorMessage } from "../utils/errorMessage";
+import { HolidaySettingsScreenProps,HolidayKind,Holiday, HolidayImportRow,} from './HolidaySettingMode';
+import { 
+  HolidayAddApi,
+  HolidayDeleteApi,
+  HolidayImportApi,
+  HolidayInitApi,
+  HolidayUpdateApi,
+} from './HolidaySetting.API';
+import { messageInfo } from "../constants/messages";
+import { isApiError } from '../utils/ApiError';
 
 const { Title, Text } = Typography;
-
-/** 区分一覧 */
-const KINDS: HolidayKind[] = ['祝日', '会社休日', '振替休日'];
-
-/** 区分ごとの表示色 */
-const KIND_COLOR: Record<HolidayKind, string> = {
-  祝日: 'red',
-  会社休日: 'blue',
-  振替休日: 'orange',
-};
-
-/** 区分の選択肢 */
-const KIND_OPTIONS = KINDS.map((k) => ({ value: k, label: k }));
-
-/** CSV 出力の見出し */
-const CSV_HEADER = '日付,名称,区分';
-
-/** 日付の表示形式 */
-const formatDate = (date: string) => dayjs(date).format('YYYY/MM/DD (ddd)');
-
-/** CSV 出力用に値をエスケープする */
-const csvEscape = (v: string): string =>
-  /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-
-interface HolidaySettingsScreenProps {
-  /** 表示する年度 */
-  year: number;
-  /** その年度の休日（App 側で年度ごとに保持） */
-  holidays: Holiday[];
-  setHolidays: React.Dispatch<React.SetStateAction<Holiday[]>>;
-}
 
 /**
  * 休日設置 画面（メニュー「休日設置」で切り替わる画面）
@@ -71,20 +60,45 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   year,
   holidays,
   setHolidays,
+  currentUserId,
+  active,
 }) => {
+  useEffect(() => {
+    if (!active) return;
+    // 初始化：请求后台接口、加载数据
+    HolidayInitApi(year)
+      .then((data) => {
+        if (data) {
+          setHolidays(data);
+        }
+      })
+      .catch((err) => {
+        if (!notifySystemError(err)) {
+          message.error(apiErrorMessage(err));
+        }
+      });
+  }, [year, active]);
   // 編集中の休日ID（null = 新規追加モード）
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // フォーム（新規追加 / 編集で共用）
   const [newDate, setNewDate] = useState<Dayjs | null>(null);
   const [newName, setNewName] = useState('');
-  const [newKind, setNewKind] = useState<HolidayKind>('会社休日');
+  const [newKind, setNewKind] = useState<HolidayKind | null>(null);
 
   // 編集開始時にフォームへスクロールするための参照
   const formRef = useRef<HTMLDivElement>(null);
 
   // 一括読み込み：ファイル解析中フラグ
   const [importing, setImporting] = useState(false);
+  // 一括読み込み：ファイル名 / 読み取り元 / 取り込めない内容
+  const [importFileName, setImportFileName] = useState("");
+  const [importSource, setImportSource] = useState("");
+  const [importProblems, setImportProblems] = useState<string[]>([]);
+  // 一括読み込み：解析結果（null = ダイアログ非表示）
+  const [importRows, setImportRows] = useState<HolidayImportRow[] | null>(null);
+  // 一括読み込みをバックエンドへ送信中フラグ
+  const [submittingImport, setSubmittingImport] = useState(false);
 
   const isEditing = editingId !== null;
 
@@ -118,32 +132,46 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   /** 追加 or 更新（日付・名称は必須 / 同一日付は登録不可） */
   const handleSubmit = () => {
     if (!newDate) {
-      message.warning('日付を選択してください。');
-      return;
-    }
-    const name = newName.trim();
-    if (!name) {
-      message.warning('休日名称を入力してください。');
-      return;
-    }
-    const date = newDate.format('YYYY-MM-DD');
-    const duplicate = holidays.find((h) => h.date === date && h.id !== editingId);
-    if (duplicate) {
-      message.warning(`${formatDate(date)} は既に登録されています。`);
+      message.warning(messageInfo("W_KADOU_007"));
       return;
     }
 
+    const date = newDate.format("YYYY-MM-DD");
     if (editingId) {
-      setHolidays((prev) =>
-        prev.map((h) => (h.id === editingId ? { ...h, date, name, kind: newKind } : h)),
-      );
-      message.success(`${formatDate(date)}「${name}」を更新しました（モック）。`);
+      HolidayUpdateApi(year, currentUserId, {
+        date: date,
+        name: newName,
+        kind: newKind,
+        id: editingId,
+      })
+        .then((data) => {
+          setHolidays(data);
+          handleResetForm();
+          message.success(messageInfo("I_KADOU_016", [formatDate(date)]));
+        })
+        .catch((error) => {
+          isApiError(error);
+          if (!notifySystemError(error)) {
+            message.error(apiErrorMessage(error));
+          }
+        });
     } else {
-      setHolidays((prev) => [
-        ...prev,
-        { id: `h-${Date.now()}`, date, name, kind: newKind },
-      ]);
-      message.success(`${formatDate(date)}「${name}」を追加しました（モック）。`);
+      HolidayAddApi(year, currentUserId, {
+        date: date,
+        name: newName,
+        kind: newKind,
+        id: "0",
+      })
+        .then((data) => {
+          setHolidays(data);
+          handleResetForm();
+          message.success(messageInfo("I_KADOU_017", [formatDate(date)]));
+        })
+        .catch((error) => {
+          if (!notifySystemError(error)) {
+            message.error(apiErrorMessage(error));
+          }
+        });
     }
     handleResetForm();
   };
@@ -160,34 +188,90 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   /** 削除 */
   const handleDelete = useCallback(
     (row: Holiday) => {
-      setHolidays((prev) => prev.filter((h) => h.id !== row.id));
-      // 削除した行を編集中だった場合はフォームを初期化
-      setEditingId((prev) => (prev === row.id ? null : prev));
-      message.success(
-        `${formatDate(row.date)}「${row.name}」を削除しました（モック）。`,
-      );
+      HolidayDeleteApi(year, row.id)
+        .then((data) => {
+          setHolidays(data);
+          message.success(messageInfo("I_KADOU_018", [formatDate(row.date)]));
+          handleResetForm();
+        })
+        .catch((error) => {
+          isApiError(error);
+          if (!notifySystemError(error)) {
+            message.error(apiErrorMessage(error));
+          }
+        });
     },
     [setHolidays],
   );
 
   /** CSV 出力（Excel で開けるよう BOM 付き UTF-8 / CRLF） */
   const handleExport = () => {
-    const rows = sortedHolidays.map((h) =>
-      [h.date, h.name, h.kind].map(csvEscape).join(','),
-    );
-    const csv = `\uFEFF${[CSV_HEADER, ...rows].join('\r\n')}\r\n`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const rows = sortedHolidays.map((h) => [h.date].map(csvEscape));
+    const csv = `\uFEFF${[...rows].join("\r\n")}\r\n`;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
-    a.download = `休日一覧_${dayjs().format('YYYYMMDD')}.csv`;
+    a.download = `休日一覧_${dayjs().format("YYYYMMDD")}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    message.success(`${sortedHolidays.length} 件を CSV 出力しました。`);
+    message.success(messageInfo("I_KADOU_009", [sortedHolidays.length]));
   };
 
+  /** 一括読み込み：プレビューを閉じる */
+  const handleImportCancel = () => {
+    setImportRows(null);
+    setImportProblems([]);
+    setImportFileName("");
+    setImportSource("");
+  };
+
+  
+/** 一括読み込み：プレビュー内容をバックエンドへ送信する */
+  const handleImportConfirm = async () => {
+    if (!importRows || importProblems.length > 0) return;
+    setSubmittingImport(true);
+    try {
+      const result = await HolidayImportApi(
+        year,
+        currentUserId,
+        importRows.map((r) => r.date),
+      );
+      setHolidays(result.holidays);
+
+      Modal.success({
+        title: "一括読み込みが完了しました",
+        okText: "閉じる",
+        content: (
+          <Space size="large" wrap>
+            <Text>
+              新規{" "}
+              <Text strong style={{ color: "#389e0d" }}>
+                {result.added}
+              </Text>{" "}
+              件
+            </Text>
+            <Text>
+              更新{" "}
+              <Text strong style={{ color: "#d48806" }}>
+                {result.updated}
+              </Text>{" "}
+              件
+            </Text>
+          </Space>
+        ),
+      });
+      handleImportCancel();
+    } catch (e) {
+      if (!notifySystemError(e)) {
+        message.error(apiErrorMessage(e));
+      }
+    } finally {
+      setSubmittingImport(false);
+    }
+  };
   /**
    * 一括読み込み：休日情報ファイル（Excel / CSV）を解析し、
    * 同一日付は上書き・新規日付は追加する（確認なし）。
@@ -196,64 +280,45 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
     setImporting(true);
     try {
       const result = await parseHolidayFile(file, year);
+
       if (result.rows.length === 0) {
         const detail =
           result.warnings.length > 0
             ? `（${result.warnings[0]}${
-                result.warnings.length > 1 ? ' ほか' : ''
+                result.warnings.length > 1 ? " ほか" : ""
               }）`
-            : '';
-        message.error(
-          `一括読み込み：取り込める休日がありませんでした（${file.name}）${detail}`,
-        );
+            : "";
+        message.error(messageInfo("E_KADOU_056", [file.name, detail]));
         return;
       }
 
-      // 既存日付は上書き、新規日付は追加する
-      const existingDates = new Set(holidays.map((h) => h.date));
-      const updated = result.rows.filter((r) =>
-        existingDates.has(r.date),
-      ).length;
-      const added = result.rows.length - updated;
-
-      setHolidays((prev) => {
-        const next = [...prev];
-        result.rows.forEach((row) => {
-          const index = next.findIndex((h) => h.date === row.date);
-          if (index >= 0) {
-            next[index] = { ...next[index], name: row.name, kind: row.kind };
-          } else {
-            next.push({
-              id: `h-imp-${row.date}`,
-              date: row.date,
-              name: row.name,
-              kind: row.kind,
-            });
-          }
-        });
-        return next;
-      });
-
-      message.success(
-        `休日を一括読み込みしました：追加 ${added} 件 / 上書き ${updated} 件（モック）。`,
-      );
-      if (result.warnings.length > 0) {
-        message.warning(
-          `取り込まなかった行などが ${result.warnings.length} 件あります（${result.warnings[0]}${
-            result.warnings.length > 1 ? ' ほか' : ''
-          }）。`,
+      setImportFileName(file.name);
+      setImportSource(result.source);
+      // 解析時の警告・不備は「取り込めない内容」として表示し、取込を禁止する
+      setImportProblems([...result.warnings, ...result.error]);
+      setImportRows(result.rows);
+    } catch (e) {
+      if (!notifySystemError(e)) {
+        message.error(
+          e instanceof Error
+            ? messageInfo("E_KADOU_044") + e.message
+            : messageInfo("E_KADOU_044"),
         );
       }
-    } catch (e) {
-      message.error(
-        e instanceof Error
-          ? `一括読み込みに失敗しました：${e.message}`
-          : '一括読み込みに失敗しました。',
-      );
     } finally {
       setImporting(false);
     }
   };
+  /** 一括読み込み：新規追加・更新の予定件数 */
+  const importCounts = useMemo(() => {
+    const total = importRows?.length ?? 0;
+    const registered = new Set(holidays.map((h) => h.date));
+    const updated = (importRows ?? []).filter((r) =>
+      registered.has(r.date),
+    ).length;
+    return { total, updated, willAdd: total - updated };
+  }, [importRows, holidays]);
+
 
   const columns: TableColumnsType<Holiday> = useMemo(
     () => [
@@ -320,7 +385,6 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
             稼働管理の対象となる休日（祝日・会社休日・振替休日）を登録します。休日は年度ごとのデータで、年度切替で表示が切り替わります。
           </Text>
         </div>
-        <Tag color='orange'>フロント モック（バックエンド未接続）</Tag>
       </div>
 
       <div ref={formRef}>
@@ -342,7 +406,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
               />
             </div>
             <div>
-              <div className='form-label'>休日名称（必須）</div>
+              <div className='form-label'>休日名称</div>
               <Input
                 placeholder='例：創立記念日'
                 value={newName}
@@ -432,8 +496,86 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           pagination={{ pageSize: 8, size: 'small', showSizeChanger: false }}
         />
       </Card>
+      {/* 一括読み込み：件数サマリと「取り込めない内容」だけを表示する */}
+      <Modal
+        open={importRows !== null}
+        title="休日情報の一括読み込み"
+        okText="取り込む"
+        cancelText="中止"
+        confirmLoading={submittingImport}
+        okButtonProps={{ disabled: importProblems.length > 0 }}
+        onOk={() => void handleImportConfirm()}
+        onCancel={handleImportCancel}
+        width={560}
+      >
+        {importRows && (
+          <Space direction="vertical" style={{ width: "100%" }} size="middle">
+            <Text type="secondary">
+              {importFileName}（{importSource}）
+            </Text>
+            <Space size="large" wrap>
+              <Text>
+                総件数 <Text strong>{importCounts.total}</Text> 件
+              </Text>
+              <Text>
+                新規予定{" "}
+                <Text strong style={{ color: "#389e0d" }}>
+                  {importCounts.willAdd}
+                </Text>{" "}
+                件
+              </Text>
+              <Text>
+                更新予定{" "}
+                <Text strong style={{ color: "#d48806" }}>
+                  {importCounts.updated}
+                </Text>{" "}
+                件
+              </Text>
+            </Space>
+
+            {importProblems.length > 0 ? (
+              <Alert
+                type="error"
+                showIcon
+                message={`取り込めない内容が ${importProblems.length} 件あります`}
+                description={
+                  <div style={{ maxHeight: 300, overflow: "auto" }}>
+                    <ul style={{ margin: 0, paddingLeft: 18 }}>
+                      {importProblems.map((p, index) => (
+                        <li key={`${index}-${p}`}>{p}</li>
+                      ))}
+                    </ul>
+                    <Text
+                      type="danger"
+                      style={{
+                        display: "block",
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTop: "1px solid #f0f0f0",
+                        fontSize: 12,
+                      }}
+                    >
+                      ファイルを修正してから、もう一度取り込んでください（このままでは取り込めません）。
+                    </Text>
+                  </div>
+                }
+              />
+            ) : (
+              <Alert
+                type="info"
+                showIcon
+                message="取り込み可能です"
+                description={
+                  importCounts.updated > 0
+                    ? `既に登録されている日付（${importCounts.updated} 件）は更新し、残りの ${importCounts.willAdd} 件は新規追加します。中止した場合は 1 件も反映されません。`
+                    : `「取り込む」を押すと ${importCounts.willAdd} 件を DB に反映します。中止した場合は 1 件も反映されません。`
+                }
+              />
+            )}
+          </Space>
+        )}
+      </Modal>
     </div>
   );
 };
-
 export default HolidaySettingsScreen;
