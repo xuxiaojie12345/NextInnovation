@@ -838,12 +838,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     try {
       if (editingKey) {
         // 修正（主キー：年度 + システム項目ID）
-        const updated = await updateProject(
-          year,
-          editingKey,
-          payload,
-          operatorId,
-        );
+        await updateProject(year, editingKey, payload, operatorId);
         reloadProjects();
         message.success(
           t("I_KADOU_021", [projectAbbrLabel(toProjectFromApi(payload))]),

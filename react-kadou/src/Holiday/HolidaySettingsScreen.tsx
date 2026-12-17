@@ -57,7 +57,6 @@ import { apiErrorMessage } from "../utils/errorMessage";
 import { isApiError } from "../utils/ApiError";
 import { notifySystemError } from "../utils/systemError";
 import { messageInfo } from "../constants/messages";
-import { Overlay } from "antd/es/popconfirm/PurePanel";
 
 const { Title, Text } = Typography;
 

@@ -228,16 +228,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
    * 検索で DB に存在した要員は所属を変更できない（社員番号を変更すると解除する）。
    */
   const [deptLocked, setDeptLocked] = useState(false);
-  /**
-   * 検索（または保存）時点の入力内容のスナップショット。
-   * 「更新する」を押したときに変更があったかを判定するために使う。
-   * null = 未検索（比較対象なし）
-   */
-  const [original, setOriginal] = useState<{
-    name: string;
-    role: string;
-    deptId: string | undefined;
-  } | null>(null);
 
   /** 部門名 → 部門ID（一括取り込み後の表示用。部門マスタから引く） */
   const deptIdByName = useMemo(
@@ -391,7 +381,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setDeptLocked(false);
     setVerifiedNo("");
     setVerifiedExists(false);
-    setOriginal(null);
   };
   /**
    * 表示中の要員を削除する（バックエンドの DB から削除）。
@@ -481,14 +470,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       setRoleError("");
       setNameError("");
       setDeptError(false);
-      // 検索成功時は、入力欄の値が DB の値に置き換わっている。
-      // 注意：検索は入力チェック（形式）だけを行い、必須チェックは保存時に弾窗で出す。
-      // 変更あり判定用に、検索時点の値をスナップショットしておく
-      setOriginal({
-        name: (info.name ?? "").trim(),
-        role: (info.role ?? "").trim() || "要員",
-        deptId,
-      });
       message.success(t("I_KADOU_005", [no]));
     } catch (e) {
       if (e instanceof PersonnelNotFoundError) {
@@ -505,7 +486,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
             setVerifiedExists(false);
             setDeptLocked(false);
             setDeptId(undefined);
-            setOriginal(null);
             message.info(
               `社員番号「${no}」を新規追加します。役割・名前・所属を入力してください。`,
             );
@@ -517,7 +497,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       setVerifiedNo("");
       setVerifiedExists(false);
       setDeptLocked(false);
-      setOriginal(null);
       if (!notifySystemError(e)) {
         message.error(apiErrorMessage(e, t("E_KADOU_091")));
       }
@@ -574,12 +553,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       setVerifiedExists(true);
       // 登録済みになったため所属は非活性にする（変更は稼働表の「異動」で行う）
       setDeptLocked(true);
-      // 保存後の値を新しい基準値にする（次回の「変更なし」判定用）
-      setOriginal({
-        name: name.trim(),
-        role: role.trim() || "要員",
-        deptId,
-      });
 
       message.success(isNew ? t("I_KADOU_009", [no]) : t("I_KADOU_010", [no]));
       await reloadPersonnelCount();
@@ -636,11 +609,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     }
 
     if (existing) {
-      // DB に既に存在する → 変更が無ければそのまま終了する
-      const savedDeptId =
-        (existing.department
-          ? deptIdByName.get(existing.department)
-          : undefined) ?? undefined;
       // NOTE: 登録済みの要員は所属を変更できないため、所属は比較対象に含めない
       const noChange =
         name.trim() === (existing.name ?? "").trim() &&
@@ -652,11 +620,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         setVerifiedExists(true);
         // DB に存在する要員は所属を変更できない
         setDeptLocked(true);
-        setOriginal({
-          name: (existing.name ?? "").trim(),
-          role: (existing.role ?? "").trim() || "要員",
-          deptId: savedDeptId,
-        });
         Modal.info({
           title: "変更内容がありません",
           content: t("I_KADOU_019", [no]),
@@ -695,7 +658,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
           setVerifiedNo("");
           setVerifiedExists(false);
           setDeptLocked(false);
-          setOriginal(null);
           setSaving(false);
         },
       });
@@ -713,7 +675,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       setVerifiedNo("");
       setVerifiedExists(false);
       setDeptLocked(false);
-      setOriginal(null);
       return;
     }
 
