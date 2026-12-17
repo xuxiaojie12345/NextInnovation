@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.routes import router as api_v1_router
 from app.api.personnel import router as personnel_router
 from app.api.department import router as department_router
+from app.api.yearSelect import router as yearSelect_router
 from app.core.settings import settings
 from app.api.login import router as login_router
 from app.api.user import router as user_router
@@ -25,6 +26,7 @@ app.include_router(personnel_router)
 app.include_router(login_router)
 app.include_router(user_router)
 app.include_router(department_router)
+app.include_router(yearSelect_router)
 
 @app.get("/api/health")
 def health():

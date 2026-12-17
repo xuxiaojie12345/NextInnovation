@@ -559,7 +559,7 @@ function App() {
       <YearSelectScreen
         selectedYear={selectedYear}
         onSelect={requestYearChange}
-        summaries={yearSummaries}
+        // summaries={yearSummaries}
       />
     ),
     "work-status": (
