@@ -1,13 +1,6 @@
 import { httpRequest } from "../utils/http";
 import type { AuthUser, UserRole } from "../data/mockUsers";
 
-/** 前端角色 → 数据库 yakushoku_kubun 数字码 */
-const ROLE_TO_KUBUN: Record<UserRole, string> = {
-  bucho: "0",
-  admin: "1",
-  "jigyo-bucho": "2",
-};
-
 /** 后端 User 响应（字段以 app/schemas/user.py 为准，先按前端模型写） */
 export interface UserApiResponse {
   userId: string;
