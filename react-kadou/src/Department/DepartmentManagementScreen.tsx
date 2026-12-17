@@ -420,11 +420,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
                   {isEditing ? "修正" : "登録"}
                 </Button>
                 {isEditing && (
-                  <Button
-                    type="primary"
-                    onClick={handleResetForm}
-                    disabled={saving}
-                  >
+                  <Button onClick={handleResetForm} disabled={saving}>
                     キャンセル
                   </Button>
                 )}

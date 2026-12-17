@@ -372,20 +372,6 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
     setNameError(validateName(name));
   };
 
-  /**
-   * 検索結果から変更があったか。
-   * 未検索（original が null）の場合は true（＝比較対象なし）。
-   * 保存ボタンの補助表示に使う。
-   *
-   * NOTE: 登録済み（isExisting）の要員は所属が変更できないため、
-   *       所属は比較対象に含めない。
-   */
-  const isDirty =
-    original === null ||
-    original.name !== name.trim() ||
-    original.role !== (role.trim() || "要員") ||
-    (!isExisting && original.deptId !== deptId);
-
   /** 所属を選択したら未選択エラーを解除する */
   const handleDeptChange = (v?: string) => {
     setDeptId(v);
@@ -1169,7 +1155,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
           <Space wrap>
             <Button
-              type={isExisting && !isDirty ? "default" : "primary"}
+              type={"primary"}
               icon={<CheckOutlined />}
               loading={saving}
               onClick={() => void handleSubmit()}
