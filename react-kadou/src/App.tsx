@@ -449,7 +449,7 @@ function App() {
         const indexByNo = new Map(prev.map((p, i) => [p.employeeNo, i]));
         const next = [...prev];
 
-        rows.forEach((row, i) => {
+        rows.forEach((row) => {
           // 取込ファイルの「所属」は部門名のため、部門IDへ解決する
           const resolvedDepartmentId = resolveDepartmentIdByName(
             departments,
