@@ -1016,6 +1016,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                   if (next.trim() !== verifiedNo) {
                     setVerifiedNo("");
                     setVerifiedExists(false);
+                    // 社員番号が変わったら、前の社員の情報を残さないよう入力項目をクリアする
+                    setRole("");
+                    setName("");
+                    setDeptId(undefined);
+                    // 所属は再入力できるよう活性に戻す
+                    setDeptLocked(false);
                   }
                 }}
                 onBlur={handleEmployeeNoBlur}
