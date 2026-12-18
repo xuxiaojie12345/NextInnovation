@@ -367,7 +367,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
               icon={<EditOutlined />}
               onClick={() => handleEdit(row)}
             >
-              編集
+              修正
             </Button>
             <Popconfirm
               title="削除の確認"

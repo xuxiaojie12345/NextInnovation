@@ -374,13 +374,13 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
         render: (_: unknown, row) => (
           <Space>
             <Button
-              type="text"
+              type="link"
               size="small"
               icon={<EditOutlined />}
               onClick={() => handleEdit(row)}
               disabled={saving}
             >
-              編集
+              修正
             </Button>
             <Popconfirm
               title="ユーザー削除の確認"
