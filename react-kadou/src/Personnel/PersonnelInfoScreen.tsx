@@ -634,12 +634,12 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
       // DB に既に存在する → 更新してよいか確認する
       //
       // NOTE: 「検索済み（更新／削除ボタンが出る）」状態への切り替えは
-      //       OK（更新する）を押したときだけ行う。ここで先に確定させると、
+      //       OK（更新）を押したときだけ行う。ここで先に確定させると、
       //       キャンセルしても更新モードのまま残ってしまうため。
       Modal.confirm({
         title: "社員番号は既に登録されています",
         content: t("W_KADOU_044", [no, existing.name ?? ""]),
-        okText: "更新する",
+        okText: "更新",
         cancelText: "キャンセル",
         onOk: () => {
           // DB の状態を検証結果として確定させる
