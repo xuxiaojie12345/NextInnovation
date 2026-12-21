@@ -30,7 +30,6 @@ import {
   ReloadOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import dayjs, { Dayjs } from "dayjs";
 import { Department, Project } from "../WorkStatus/WorkStatusMode";
 import { findDepartment } from "../Department/departmentUtils";
 import { fetchDepartments } from "../Department/DepartmentManagement.API";
@@ -350,15 +349,6 @@ const formatWarningDetails = (
     return `${line}${t(w.messageId, w.params ?? [])}`;
   });
 
-/** ISO 8601 の週番号（月曜始まり・第1週は1/4を含む週）を求める */
-const getIsoWeek = (date: Dayjs): number => {
-  const d = date.startOf("day");
-  // その週の木曜日（ISO では木曜日が属する年が「週の年」になる）
-  const thursday = d.add(3 - ((d.day() + 6) % 7), "day");
-  const dayOfYear = thursday.diff(thursday.startOf("year"), "day") + 1;
-  return Math.floor((dayOfYear - 1) / 7) + 1;
-};
-
 /**
  * プロジェクト管理 画面（メニュー「プロジェクト管理」で切り替わる画面）
  * 顧客・案件・チーム・Subチーム・略称・所属部門・項目ID・Project名称 を管理する。
@@ -676,18 +666,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
     if (!active) return;
     void reloadProjects();
   }, [active, reloadProjects]);
-
-  /** 当週の週数（画面右上に表示） */
-  const week = useMemo(() => {
-    const today = dayjs();
-    const monday = today.subtract((today.day() + 6) % 7, "day");
-    return {
-      no: getIsoWeek(today),
-      year: today.year(),
-      monday,
-      sunday: monday.add(6, "day"),
-    };
-  }, []);
 
   /** 略称（顧客の1文字目・案件・チーム・Subチーム から自動生成） */
   const abbr = buildProjectAbbr(
@@ -1295,7 +1273,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
       </div>
 
       <div ref={formRef}>
-        {/* 新規登録 / 修正フォーム（右側に当週の週数） */}
+        {/* 新規登録 / 修正フォーム */}
         <div className="project-form-row">
           <Card
             title={isEditing ? "プロジェクトの修正" : "プロジェクトの新規登録"}
@@ -1337,7 +1315,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   </Text>
                 )}
               </div>
-              {/* チーム / Subチーム は隣接して各半分の幅で表示する */}
+              {/* チーム / Subチーム はそれぞれ 1 項目分の幅で並べる */}
               <div className="project-field-pair">
                 <div>
                   <div className="form-label">チーム（任意）</div>
@@ -1372,7 +1350,7 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   )}
                 </div>
               </div>
-              <div>
+              <div className="project-field-name">
                 <div className="form-label">Project名称（任意）</div>
                 <Input
                   placeholder="例：次期基幹システム"
@@ -1451,54 +1429,46 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
                   </Text>
                 )}
               </div>
-              {/*
-                項目ID / 有効稼働 / 教育かどうか は 2 行目にまとめて表示する。
-                （1 行目の 顧客・案件・チーム・Subチーム・Project名称・略称・所属部門 の下）
-              */}
-              <div className="project-field-row2">
-                <div className="project-field-code">
-                  <div className="form-label">項目ID（任意）</div>
-                  <Input
-                    placeholder="例：P26007"
-                    value={form.projectCode}
-                    maxLength={FIELD_LIMITS.projectCode?.[0]}
-                    status={formErrors.projectCode ? "error" : undefined}
-                    onChange={(e) => setField("projectCode", e.target.value)}
-                    onBlur={() => handleBlur("projectCode")}
-                  />
-                  {formErrors.projectCode && (
-                    <Text type="danger" style={{ fontSize: 12 }}>
-                      {formErrors.projectCode}
-                    </Text>
-                  )}
+              {/* 項目ID / 有効稼働 / 教育かどうか は 1 行目に並べる */}
+              <div className="project-field-code">
+                <div className="form-label">項目ID（任意）</div>
+                <Input
+                  placeholder="例：P26007"
+                  value={form.projectCode}
+                  maxLength={FIELD_LIMITS.projectCode?.[0]}
+                  status={formErrors.projectCode ? "error" : undefined}
+                  onChange={(e) => setField("projectCode", e.target.value)}
+                  onBlur={() => handleBlur("projectCode")}
+                />
+                {formErrors.projectCode && (
+                  <Text type="danger" style={{ fontSize: 12 }}>
+                    {formErrors.projectCode}
+                  </Text>
+                )}
+              </div>
+              <div className="project-field-check-group">
+                <div className="project-field-check">
+                  <div className="form-label">有効稼働</div>
+                  {/* NOTE: チェックボックスの文言は状態で変えず固定にする。
+                      選択状態はチェックの有無で表す（オン=有効 / オフ=無効）。 */}
+                  <Checkbox
+                    checked={form.validFlg}
+                    onChange={(e) => setField("validFlg", e.target.checked)}
+                  >
+                    有効
+                  </Checkbox>
                 </div>
-                {/* 有効稼働 / 教育かどうか は隣接して各半分の幅で表示する */}
-                <div className="project-field-pair">
-                  <div>
-                    <div className="form-label">有効稼働</div>
-                    {/* NOTE: チェックボックスの文言は状態で変えず固定にする。
-                        選択状態はチェックの有無で表す（オン=有効 / オフ=無効）。 */}
-                    <Checkbox
-                      checked={form.validFlg}
-                      onChange={(e) => setField("validFlg", e.target.checked)}
-                    >
-                      有効
-                    </Checkbox>
-                  </div>
-                  <div>
-                    <div className="form-label">教育かどうか</div>
-                    {/* NOTE: 文言は「非教育」で固定。チェック ON = 非教育、OFF = 教育。
-                        DB の education_flg は「教育かどうか」を持つ（'1'=教育）ため、
-                        チェック状態とは真偽が反転する。ここで反転して整合させる。 */}
-                    <Checkbox
-                      checked={!form.educationFlg}
-                      onChange={(e) =>
-                        setField("educationFlg", !e.target.checked)
-                      }
-                    >
-                      非教育
-                    </Checkbox>
-                  </div>
+                <div className="project-field-check">
+                  <div className="form-label">教育かどうか</div>
+                  {/* NOTE: 文言は「非教育」で固定。チェック ON = 非教育、OFF = 教育。
+                      DB の education_flg は「教育かどうか」を持つ（'1'=教育）ため、
+                      チェック状態とは真偽が反転する。ここで反転して整合させる。 */}
+                  <Checkbox
+                    checked={!form.educationFlg}
+                    onChange={(e) => setField("educationFlg", !e.target.checked)}
+                  >
+                    非教育
+                  </Checkbox>
                 </div>
               </div>
             </div>
@@ -1514,19 +1484,6 @@ const ProjectManagementScreen: React.FC<ProjectManagementScreenProps> = ({
               </Button>
               <Button onClick={clearForm}>クリア</Button>
             </Space>
-          </Card>
-
-          {/* 当週の週数（フォームと同じ行に表示） */}
-          <Card size="small" className="project-week-card">
-            <div className="project-week">
-              <Text type="secondary">当週の週数</Text>
-              <div className="project-week-value">
-                {week.year}年 第{week.no}週
-              </div>
-              <Text type="secondary">
-                {week.monday.format("M/D")} 〜 {week.sunday.format("M/D")}
-              </Text>
-            </div>
           </Card>
         </div>
       </div>

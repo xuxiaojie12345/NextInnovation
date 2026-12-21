@@ -862,7 +862,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
 
       {/* 指標別 折れ線グラフ */}
       <Card
-        title={`指標別 折れ線グラフ（${METRICS.length} 指標 × ${departments.length + 1} 系列 × ${period.weeks} 週）`}
+        title={`指標別 折れ線グラフ（${METRICS.length - 2} 指標 × ${departments.length + 1} 部門 × ${period.weeks} 週）`}
         className="screen-card jinan-card-full"
         style={{ marginTop: 12 }}
         extra={<Text type="secondary">各指標の週次推移（部門別）</Text>}
@@ -946,7 +946,7 @@ const JinanWorkRateScreen: React.FC<JinanWorkRateScreenProps> = ({
 
       {/* 週次統計（指標 × 週の横向き） */}
       <Card
-        title={`週次 稼動統計（${METRICS.length} 指標 × ${departments.length + 1} 部門 × ${period.weeks} 週）`}
+        title={`週次 稼動統計（${METRICS.length - 2} 指標 × ${departments.length + 1} 部門 × ${period.weeks} 週）`}
         className="screen-card jinan-card-full"
         style={{ marginTop: 12 }}
         extra={

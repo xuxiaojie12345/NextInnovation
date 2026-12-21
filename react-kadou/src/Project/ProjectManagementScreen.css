@@ -16,7 +16,7 @@
   color: #888;  
 }
 
-/* 登録・修正フォーム（7 項目を 1 行に並べる） */
+/* 登録・修正フォーム（10 項目を 1 行に並べる） */
 .project-form-grid {
   display: flex;
   flex-wrap: wrap;
@@ -24,20 +24,25 @@
   gap: 12px;
 }
 
-/* 各項目は均等に広がる（狭い幅では折り返す） */
+/* 各項目は均等の幅で並べる（項目間の間隔は gap で一律にする） */
 .project-form-grid > div {
-  flex: 1 1 140px;
+  flex: 1 1 0;
   min-width: 0;
 }
 
-/* 略称は自動生成で文字数が多くなるため、他項目より少し広くする */
+/* 略称は文字数が多くなるため、他項目より少し長くする */
 .project-form-grid > div.project-field-abbr {
-  flex: 1.6 1 220px;
+  flex: 1.5 1 0;
 }
 
-/* 項目ID は短いコード（例：PRJ-0006）のため、他項目より狭くする */
+/* Project名称も文字数が多くなるが、略称より少し短めにする */
+.project-form-grid > div.project-field-name {
+  flex: 1.3 1 0;
+}
+
+/* 項目ID は短いコードのため、他項目より短くする */
 .project-form-grid > div.project-field-code {
-  flex: 0.7 1 100px;
+  flex: 0.7 1 0;
 }
 
 /*
@@ -57,92 +62,49 @@
   line-height: 1.4;
 }
 
-/* チーム / Subチーム は少し狭めにし、それぞれ半分の幅で並べる */
+/* チーム / Subチーム は 1 項目あたり標準（各 0.9fr 相当）の幅にして並べる */
 .project-field-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
   min-width: 0;
-  flex: 1.3 1 200px !important;
+  /* 基準 1fr の 1.8 倍（2 項目で割るので各 0.9fr 相当）：他項目とほぼ同じ幅に戻す */
+  flex: 1.8 1 0 !important;
 }
 
 /*
- * 2 行目（項目ID / 有効稼働 / 教育かどうか）。
- * flex-basis: 100% で必ず改行させ、顧客～所属部門の下に表示する。
- * 幅は固定して左詰めにし、1 行目と同じ 12px の間隔で並べる。
+ * 有効稼働 / 教育かどうか をまとめたコンテナ。
+ * 复选框（チェックボックス）は内容幅しか使わないため、他項目のように
+ * flex で等分すると中に大きな空白ができる。ここでは伸びない（flex: 0 0 auto）にし、
+ * 内容幅で並べる。項目间の间距は统一の 12px にする。
  */
-.project-form-grid > div.project-field-row2 {
-  flex: 0 0 100%;
+.project-form-grid > div.project-field-check-group {
+  flex: 0 0 auto;
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
   gap: 12px;
 }
 
-.project-field-row2 > div {
-  min-width: 0;
+.project-field-check {
+  display: flex;
+  flex-direction: column;
 }
 
-/* 2 行目の項目ID（短いコードなので狭めにする） */
-.project-field-row2 > div.project-field-code {
-  flex: 0 0 120px;
-}
-
-/* 2 行目の 有効稼働 / 教育かどうか（隣接してコンパクトに並べる） */
-.project-field-row2 > div.project-field-pair {
-  flex: 0 0 240px;
-  /* 配下の .project-field-pair は 1.3 1 200px !important のため上書きする */
-  grid-template-columns: auto auto;
-  justify-content: start;
-  column-gap: 16px !important;
-}
-
-/* 画面右上の「当週の週数」 */
-.project-week {
-  text-align: center;
+/* ラベル（有効稼働 / 教育かどうか）が折れないようにする */
+.project-field-check .form-label {
   white-space: nowrap;
 }
 
-.project-week-value {
-  font-size: 24px;
-  font-weight: 700;
-  color: #1677ff;
-  line-height: 1.3;
+/* チェックボックス自体に余白を持たせない */
+.project-field-check .ant-checkbox-wrapper {
+  margin-left: 0;
 }
 
-/* フォームと「当週の週数」を同じ行に並べる */
+/* フォームの行 */
 .project-form-row {
   display: flex;
   align-items: stretch;
   gap: 12px;
-}
-
-/* 当週の週数カード（フォームの右側・固定幅） */
-.project-week-card {
-  flex: 0 0 200px;
-  max-width: 200px;
-}
-
-.project-week-card .ant-card-body {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 2px;
-  padding: 12px;
-}
-
-/* 狭い幅ではフォームと週数を縦に並べる */
-@media (max-width: 768px) {
-  .project-form-row {
-    flex-direction: column;
-  }
-
-  .project-week-card {
-    flex: 1 1 auto;
-    max-width: none;
-  }
 }
 
 /* 略称 */
