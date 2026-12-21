@@ -82,10 +82,7 @@ def register_personnel(
         raise BusinessException(status_code=400, message_id="E_KADOU_086")
 
     op_user = normalize_op_user(x_user_id)
-    try:
-        saved, _created = save_personnel(db, year_id, no, data, op_user)
-    except ValueError as e:
-        raise BusinessException(status_code=400, message_id=str(e)) from e
+    saved, _created = save_personnel(db, year_id, no, data, op_user)
     return saved
 
 
@@ -150,7 +147,7 @@ def save_personnel(
     # 新規データ → 追加
     # 所属は必須（未指定のまま登録すると誤った部門に紐づくため、推測での補完はしない）
     if not data.departmentId:
-        raise ValueError("所属を選択してください。")
+        raise BusinessException(status_code=400, message_id="E_KADOU_133")
 
     db.execute(
         text(load_sql("personnel.sql", "personnel_insert")),

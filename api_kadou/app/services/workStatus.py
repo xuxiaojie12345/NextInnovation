@@ -13,7 +13,6 @@ from app.schemas.workStatus import (
     WorkStatusRowDto,
     WorkStatusSaveResult,
 )
-from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -255,13 +254,7 @@ def save_work_status(
     # ---- 6. 確定（楽観ロックの不一致があれば全て取り消す）------------
     if conflicts:
         db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "他のユーザーが同じデータを更新したため保存できませんでした。"
-                "最新のデータを再読み込みしてから、もう一度保存してください。"
-            ),
-        )
+        raise BusinessException(status_code=409, message_id="E_KADOU_132")
 
     db.commit()
     return WorkStatusSaveResult(code=0)
@@ -528,11 +521,10 @@ def _validate_renumbers(db: Session, year: str, renumbers: list[tuple[str, str]]
                 },
             ).scalar()
             if cnt and int(cnt) > 0:
-                raise HTTPException(
+                raise BusinessException(
                     status_code=400,
-                    detail=(
-                        f"社員番号「{no}」は操作日より前に割当・BUFFERが登録されているため、社員番号を変更できません。"
-                    ),
+                    message_id="E_KADOU_134",
+                    params=[no],
                 )
 
 

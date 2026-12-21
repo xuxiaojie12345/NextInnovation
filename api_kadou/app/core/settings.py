@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     DB_PORT: int = int(os.getenv("DB_PORT", 3306))
     DB_USER: str = os.getenv("DB_USER", "root")
     DB_PASS: str = os.getenv("DB_PASS", "1234")
-    DB_NAME: str = os.getenv("DB_NAME", "kadou_t3")
+    DB_NAME: str = os.getenv("DB_NAME", "kadou_t7")
 
 
 settings = Settings()
