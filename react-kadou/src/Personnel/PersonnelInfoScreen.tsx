@@ -715,9 +715,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
         // キャンセル：初期の登録（新規追加）状態を維持する。
         //         入力欄の内容と赤枠表示はそのまま残す。
         onCancel: () => {
-          setVerifiedNo('');
-          setVerifiedExists(false);
-          setDeptLocked(false);
+          setDeptLocked(true);
           setOriginal(null);
           setSaving(false);
         },
@@ -987,6 +985,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
 
     // 新規追加行は所属が必須。既存データの上書き行は所属を更新しないので不要
     importRows.forEach((r, index) => {
+      console.log(r.departmentAlias)
       if (r.departmentId) return;
       if (importDuplicatedNos.has(r.employeeNo)) return;
       if (importFileDuplicates.lines.has(r.line ?? index + 1)) return;
@@ -1043,7 +1042,7 @@ const PersonnelInfoScreen: React.FC<PersonnelInfoScreenProps> = ({
                 一括読み込む
               </Button>
             </Upload>
-            <Tag color='blue'>フロント モック（バックエンド未接続）</Tag>
+            <Tag color='blue'>フロント モック（バックエンド接続中）</Tag>
           </Space>
           <Text type='secondary' className='personnel-import-hint'>
             {PERSONNEL_IMPORT_FORMAT_HINT}

@@ -1,6 +1,15 @@
 from typing import Optional
 from pydantic import BaseModel
 
+# 一括取り込みの1件分（社員番号 / 名前 / 役割 / 所属）
+class PersonnelImportRow(BaseModel):
+    employeeNo: str
+    name: str
+    role: str = ""
+    department: str = ""
+    # ファイル上の行番号（警告メッセージに含めるため。未指定可）
+    line: Optional[int] = None
+
 # 要員情報（GET /api/kadou/personnel/{employeeNo}/{year} のレスポンス）
 class PersonnelInfo(BaseModel):
     id: Optional[str] = None
@@ -69,13 +78,3 @@ class PersonnelImportResult(BaseModel):
     # ファイル全体を中止した理由（aborted=true のときのみ）
     abortReason: Optional[str] = None
     warnings: list[str] = []
-
-# 一括取り込みの1件分（社員番号 / 名前 / 役割 / 所属）
-class PersonnelImportRow(BaseModel):
-    employeeNo: str
-    name: str
-    role: str = ""
-    department: str = ""
-    # ファイル上の行番号（警告メッセージに含めるため。未指定可）
-    line: Optional[int] = None
-

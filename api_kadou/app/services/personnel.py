@@ -543,26 +543,3 @@ def import_personnel(
     db.commit()
     return result
 
-# 社員情報を一括取り込みする（業務判断を含む入口）。
-def import_personnel_or_raise(
-    db: Session,
-    year_id: str,
-    payload: PersonnelImportRequest,
-    x_user_id: str | None = None,
-) -> PersonnelImportResult:
-    op_user = normalize_op_user(x_user_id)
-    result = import_personnel(db, year_id, payload, op_user)
-
-    # ファイル全体を中止した場合は 409 で返す（1件も反映していない）。
-    # NOTE: 画面がプレビューを復元できるよう result 全体を detail に含める。
-    if result.aborted:
-        raise HTTPException(
-            status_code=409,
-            detail={
-                "code": "KADOU_CONFLICT",
-                "message": result.abortReason or "取り込みを中止しました。",
-                "detail": "business",
-                "result": result.model_dump(),
-            },
-        )
-    return result
