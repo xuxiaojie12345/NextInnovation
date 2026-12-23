@@ -109,7 +109,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
       } catch (e) {
         if (!notifySystemError(e)) {
           if (alive)
-            message.error(apiErrorMessage(e, messageInfo("E_KADOU_076")));
+            message.error(apiErrorMessage(e, messageInfo("E_KADOU_020")));
         }
       } finally {
         if (alive) {
@@ -143,7 +143,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   }, []);
 
   /** 削除（参照がある場合は App 側で拒否される） */
-   const handleDelete = useCallback(
+  const handleDelete = useCallback(
     async (row: Department) => {
       setSaving(true);
       try {
@@ -181,19 +181,19 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
   const handleSubmit = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      message.warning(messageInfo("W_KADOU_037", ["部門名"]));
+      message.warning(messageInfo("W_KADOU_001", ["部門名"]));
       return;
     }
     if (trimmed.length > 20) {
-      message.warning(messageInfo("E_KADOU_102", ["部門名", "20"]));
+      message.warning(messageInfo("E_KADOU_067", ["部門名", "20"]));
       return;
     }
     if (departmentAlisa.trim().length > 20) {
-      message.warning(messageInfo("E_KADOU_102", ["部門別名", "20"]));
+      message.warning(messageInfo("E_KADOU_067", ["部門別名", "20"]));
       return;
     }
     if (!location) {
-      message.warning(messageInfo("W_KADOU_038", ["拠点"]));
+      message.warning(messageInfo("W_KADOU_002", ["拠点"]));
       return;
     }
     if (saving) return;
@@ -229,7 +229,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
       handleResetForm();
     } catch (err) {
       if (!notifySystemError(err)) {
-        message.error(apiErrorMessage(err, messageInfo("E_KADOU_077")));
+        message.error(messageInfo("E_KADOU_024"));
       }
     } finally {
       setSaving(false);

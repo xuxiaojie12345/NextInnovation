@@ -68,7 +68,7 @@ def update_department(
     )
     db.commit()
     if res.rowcount == 0:
-        raise BusinessException(status_code=404, message_id="E_KADOU_079")
+        raise BusinessException(status_code=404, message_id="E_KADOU_024")
     return {
         "departmentId": department_id,
         "name": data["name"],
@@ -109,4 +109,4 @@ def delete_department(db: Session, year_id: str, department_id: str) -> None:
     )
     db.commit()
     if res.rowcount == 0:
-        raise BusinessException(status_code=404, message_id="E_KADOU_079")
+        raise BusinessException(status_code=404, message_id="E_KADOU_024")
