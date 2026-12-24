@@ -43,3 +43,20 @@
   font-size: 12px;
   white-space: pre-line;
 }
+
+/* ===== レスポンシブ ===== */
+@media (max-width: 768px) {
+  .user-form .form-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .user-form-actions {
+    margin-left: 0;
+    flex-direction: row;
+  }
+
+  .user-form .ant-select {
+    width: 100% !important;
+  }
+}

@@ -66,3 +66,22 @@
 .holiday-row-editing > td {
   background: #e6f4ff !important;
 }
+
+/* ===== レスポンシブ ===== */
+@media (max-width: 768px) {
+  .holiday-form-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .holiday-form-field .ant-picker,
+  .holiday-form-field .ant-select,
+  .holiday-form-field .ant-input {
+    width: 100% !important;
+  }
+
+  .holiday-form-actions {
+    margin-top: 0;
+    width: 100%;
+  }
+}

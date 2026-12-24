@@ -9,6 +9,7 @@ import dayjs, { Dayjs } from "dayjs";
 import {
   Button,
   DatePicker,
+  Grid,
   Input,
   Menu,
   message,
@@ -69,8 +70,6 @@ import {
   departmentNameOf,
 } from "../Department/departmentUtils";
 import {
-  WEEK_COL_WIDTH,
-  FIXED_LEFT_WIDTH,
   WeekCol,
   buildYearWeeks,
   mondayOf,
@@ -459,6 +458,57 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   // antd のスタイルスコープ（セルの静的マークアップを Select と同じ見た目にするため）
   const { hashId } = theme.useToken();
 
+  // ---- レスポンシブ（画面幅に応じた列幅）--------------------------------
+  // 列幅と scroll.x を必ず同じ値から算出し、ヘッダーとボディの列ずれを防ぐ。
+  const screens = Grid.useBreakpoint();
+  const bpReady = Object.keys(screens).length > 0;
+  const isCompact = bpReady && !screens.lg; // 992px 未満：備考・役割を非表示
+  const isNarrow = bpReady && !screens.xl; // 1200px 未満：固定列・週列を詰める
+  const wsLayout = useMemo(() => {
+    if (isCompact) {
+      return {
+        no: 44,
+        leave: 0,
+        role: 0,
+        empNo: 84,
+        name: 76,
+        dept: 76,
+        week: 120,
+        op: 104,
+      };
+    }
+    if (isNarrow) {
+      return {
+        no: 52,
+        leave: 70,
+        role: 60,
+        empNo: 86,
+        name: 84,
+        dept: 84,
+        week: 160,
+        op: 120,
+      };
+    }
+    return {
+      no: 60,
+      leave: 80,
+      role: 70,
+      empNo: 90,
+      name: 90,
+      dept: 90,
+      week: 200,
+      op: 150,
+    };
+  }, [isCompact, isNarrow]);
+  // 左固定列の合計幅（非表示の列は 0 になる）
+  const fixedLeftWidth =
+    wsLayout.no +
+    wsLayout.leave +
+    wsLayout.role +
+    wsLayout.empNo +
+    wsLayout.name +
+    wsLayout.dept;
+
   // ---- 下書き（保存するまで確定しない編集内容）------------------------
   // 未保存の変更があるか
   // ※初期値は false（＝非活性）。初期表示は「保存済みデータそのもの」なので
@@ -627,6 +677,63 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     });
   }, []);
 
+  // ---- 複数選択の一括操作の撤回（Ctrl+Z、最大 3 回） ----
+  // ※assignment / unpaid / changedCells はすべて不可変更新のため、
+  //   操作前の state 参照をそのまま積むだけでよい（深いコピーは不要）。
+  type UndoSnapshot = {
+    assignment: AssignmentMap;
+    unpaid: UnpaidMap;
+    changedCells: Set<string>;
+    selectedCells: Set<string>;
+  };
+  const MAX_UNDO = 3;
+  const undoStackRef = useRef<UndoSnapshot[]>([]);
+  const [undoCount, setUndoCount] = useState(0);
+  // イベントハンドラから同期的に「操作前の state」を参照するための ref
+  const undoStateRef = useRef({ assignment, unpaid, changedCells, selectedCells });
+  undoStateRef.current = { assignment, unpaid, changedCells, selectedCells };
+
+  const captureUndo = useCallback((): UndoSnapshot => {
+    const s = undoStateRef.current;
+    return {
+      assignment: s.assignment,
+      unpaid: s.unpaid,
+      changedCells: s.changedCells,
+      selectedCells: new Set(s.selectedCells),
+    };
+  }, []);
+
+  const commitUndo = useCallback((snap: UndoSnapshot) => {
+    const stack = undoStackRef.current;
+    stack.push(snap);
+    if (stack.length > MAX_UNDO) stack.shift();
+    setUndoCount(stack.length);
+  }, []);
+
+  /** 一括操作の直前に呼ぶ（操作前の状態を撤回履歴へ積む） */
+  const pushUndo = useCallback(() => {
+    commitUndo(captureUndo());
+  }, [captureUndo, commitUndo]);
+
+  /** 撤回履歴をクリアする（保存成功・再取得・選択モード解除時） */
+  const clearUndo = useCallback(() => {
+    undoStackRef.current = [];
+    setUndoCount((prev) => (prev === 0 ? prev : 0));
+  }, []);
+
+  /** Ctrl+Z: 直近の一括操作を元に戻す */
+  const undo = useCallback(() => {
+    const stack = undoStackRef.current;
+    if (stack.length === 0) return;
+    const snap = stack.pop() as UndoSnapshot;
+    setAssignment(snap.assignment);
+    setUnpaid(snap.unpaid);
+    setChangedCells(snap.changedCells);
+    setSelectedCells(snap.selectedCells);
+    setUndoCount(stack.length);
+    message.info(messageInfo("I_KADOU_039", [stack.length]));
+  }, []);
+
   // 週次割当の版（変更セルの楽観ロックに使う。サーバー取得時に更新する）
   const versionsRef = useRef<VersionMap>(initialWorkStatus.versions ?? {});
 
@@ -743,6 +850,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         versionsRef.current = initialWorkStatus.versions ?? {};
         setChangedCells((prev) => (prev.size === 0 ? prev : new Set()));
         setRenumberedEmployees((prev) => (prev.length === 0 ? prev : []));
+        // 保存データを取り込んだら撤回履歴は無効（基準が変わっているため）
+        clearUndo();
         setSavedBaseline({
           assignment: initialWorkStatus.assignment,
           unpaid: initialWorkStatus.unpaid,
@@ -768,6 +877,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     unpaid,
     leavePlanEdits,
     isDraftEqualToSaved,
+    clearUndo,
   ]);
 
   // 今週の月曜（過去週の判定基準）。
@@ -1367,6 +1477,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     setChangedCells((prev) => (prev.size === 0 ? prev : new Set()));
     // 保存済みの備考はクリアする（次回の保存で再送しない）
     setLeavePlanEdits((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    // 保存成功後は撤回履歴をクリアする（保存済みの状態は取り消せない）
+    clearUndo();
     // ※保存では追加行の表示を解除しない（次にフィルタを適用したときに解除する）
     setDirty(false);
   }, [
@@ -1381,6 +1493,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     employeeMaster,
     pastYear,
     initialWorkStatus.rows,
+    clearUndo,
   ]);
 
   /** 未保存確認ダイアログから呼べるように「保存」処理を登録する */
@@ -1824,12 +1937,12 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       requestAnimationFrame(() => {
         const body = getScrollEl();
         if (!body) return;
-        const target = weeksBefore * WEEK_COL_WIDTH;
+        const target = weeksBefore * wsLayout.week;
         const max = Math.max(0, body.scrollWidth - body.clientWidth);
         body.scrollLeft = Math.min(target, max);
       });
     });
-  }, [monthGroups, year, getScrollEl]);
+  }, [monthGroups, year, getScrollEl, wsLayout.week]);
 
   /** 1セルの「無償支援（契約外・非計費）」フラグを解除する */
   const clearUnpaidAt = useCallback(
@@ -2520,6 +2633,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       shiftBaseRef.current = null;
       ctrlExtraRef.current = new Set();
       shiftPrevSelectionRef.current = new Set();
+      // 選択モードを抜けたら撤回履歴もクリアする（単一セル編集を誤って戻さないため）
+      clearUndo();
     }
   };
 
@@ -2530,8 +2645,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
    *    選択した週から 12月31日（年末）を含む週までを一括設定する
    */
   const applyProjectToSelected = useCallback(
-    (projectId: string | null) => {
+    (projectId: string | null, skipUndo = false) => {
       if (selectedCells.size === 0) return;
+      // 撤回用に操作前の状態を控える（貼り付けの内部呼び出しは外側で 1 回だけ控える）
+      if (!skipUndo) pushUndo();
 
       // 社員ごとの書き込み対象週（「内・退職」は年末まで拡張する）
       const targets = new Map<string, Set<string>>();
@@ -2581,13 +2698,16 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       currentMonday,
       leaveProjectKey,
       year,
+      pushUndo,
     ],
   );
 
   /** 選択セル（割当済みのみ）の「無償支援」を一括設定/解除する */
   const applyUnpaidToSelected = useCallback(
-    (on: boolean) => {
+    (on: boolean, skipUndo = false) => {
       if (selectedCells.size === 0) return;
+      // 撤回用に操作前の状態を控える（貼り付けの内部呼び出しは外側で 1 回だけ控える）
+      if (!skipUndo) pushUndo();
       // 変更セルの記録（保存時に対象レコードだけを更新するため）
       selectedCells.forEach((key) => {
         const { rowKey, weekKey } = parseCellKey(key);
@@ -2623,6 +2743,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       employeeNoByRowKey,
       currentMonday,
       markCellChanged,
+      pushUndo,
     ],
   );
 
@@ -2665,9 +2786,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       message.warning(messageInfo("W_KADOU_052"));
       return;
     }
-    applyProjectToSelected(clipboard);
+    // 貼り付け（プロジェクト + 無償支援）は 1 回の操作として 1 件の撤回履歴にする
+    pushUndo();
+    applyProjectToSelected(clipboard, true);
     const withUnpaid = clipboard !== null && pasteUnpaid;
-    if (withUnpaid) applyUnpaidToSelected(true);
+    if (withUnpaid) applyUnpaidToSelected(true, true);
     const label =
       clipboard === null
         ? messageInfo("I_KADOU_036")
@@ -2685,6 +2808,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     applyUnpaidToSelected,
     pasteUnpaid,
     projectMap,
+    pushUndo,
   ]);
 
   /** 選択セルのうち割当済みのセル数（無償支援にできるセル数） */
@@ -2806,6 +2930,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     }
     const b = selectedBounds();
     if (!b) return;
+    // 操作前の状態を控えておく（書き込みが 0 件なら履歴に積まない）
+    const undoSpan = captureUndo();
     const dir = blockCopyDirRef.current;
 
     /** 書き込み対象（社員番号・週キー）を 1 セルずつ集める */
@@ -2935,6 +3061,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       message.warning(messageInfo("W_KADOU_049"));
       return;
     }
+    commitUndo(undoSpan);
     setSelectedCells(written);
     setDirty(true);
     message.success(messageInfo("I_KADOU_038", [count]));
@@ -2949,6 +3076,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     employeeNoByRowKey,
     currentMonday,
     markCellChanged,
+    captureUndo,
+    commitUndo,
   ]);
 
   /**
@@ -3017,6 +3146,44 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       document.removeEventListener("paste", onPaste);
     };
   }, [selectMode, selectedCells, handleBlockCopy, handleBlockPaste]);
+
+  /**
+   * Ctrl+Z: 複数選択での一括操作（貼り付け・未割当・BUFFER 設定/解除・ブロック貼り付け）を
+   * 元に戻す（最大 3 回）。
+   * ※入力欄・弹层内はブラウザ標準の元に戻すに任せる。
+   */
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (e.key.toLowerCase() !== "z") return;
+      const el = e.target as Element | null;
+      if (el) {
+        const tag = el.tagName?.toLowerCase();
+        if (
+          tag === "input" ||
+          tag === "textarea" ||
+          tag === "select" ||
+          (el as HTMLElement).isContentEditable === true
+        ) {
+          return;
+        }
+        if (
+          (el as HTMLElement).closest?.(
+            ".ant-modal, .ant-popover, .ant-dropdown, .ant-select-dropdown, .ant-picker-dropdown, .ant-message",
+          )
+        ) {
+          return;
+        }
+      }
+      if (saving) return;
+      if (undoStackRef.current.length === 0) return;
+      e.preventDefault();
+      undo();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectMode, saving, undo]);
 
   // ---- セルの右クリックメニュー（無償支援の設定/解除・コピー・クリア） ----
   /** セルの右クリックメニューを開く */
@@ -3235,7 +3402,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         title: "番号",
         key: "no",
         fixed: "left",
-        width: 60,
+        width: wsLayout.no,
         align: "center",
         render: (_, row) => row.no,
       },
@@ -3243,7 +3410,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         title: <div className="leave-head">備考</div>,
         key: "leavePlan",
         fixed: "left",
-        width: 80,
+        // 狭い画面では非表示（固定列が週セルを圧迫するのを防ぐ）
+        responsive: ["lg"],
+        width: wsLayout.leave,
         render: (_, row) => {
           const showText = leavePlanEdits[row.key] ?? row.leavePlan ?? "";
           return (
@@ -3274,13 +3443,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         dataIndex: "role",
         key: "role",
         fixed: "left",
-        width: 70,
+        responsive: ["lg"],
+        width: wsLayout.role,
       },
       {
         title: "社員番号",
         key: "employeeNo",
         fixed: "left",
-        width: 90,
+        width: wsLayout.empNo,
         render: (_, row) => {
           // 過年度・過去実績がある社員は社員番号を変更できない（読み取り専用）
           if (
@@ -3314,7 +3484,8 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         dataIndex: "name",
         key: "name",
         fixed: "left",
-        width: 90,
+        width: wsLayout.name,
+        ellipsis: true,
         render: (v: string) => v || "－",
       },
       {
@@ -3325,7 +3496,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         dataIndex: "departmentId",
         key: "departmentId",
         fixed: "left",
-        width: 90,
+        width: wsLayout.dept,
         ellipsis: true,
         filters: filterOptions.dept,
         filterMultiple: true,
@@ -3370,7 +3541,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             </div>
           ),
           key: w.key,
-          width: 200,
+          width: wsLayout.week,
           align: "center",
           // 列ヘッダーのフィルタ（Excel のオートフィルタと同じ絞り込み）。
           // その週に選択したプロジェクトを担当している要員だけを表示する。
@@ -3541,7 +3712,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       title: "操作",
       key: "rowAction",
       fixed: "right",
-      width: 150,
+      width: wsLayout.op,
       align: "center",
       render: (_, row) => {
         // 過年度は参照のみ。過去実績（保存済みデータ）がある行は削除できない
@@ -3669,6 +3840,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     confirmWeekFilter,
     isDeptFilterActive,
     isWeekFilterActive,
+    wsLayout,
   ]);
 
   /** テーブルデータ（表示中の要員） */
@@ -3850,7 +4022,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                 setPasteUnpaid(false);
               }}
               options={clipboardOptions}
-              style={{ minWidth: 280, maxWidth: 280 }}
+              className="ws-paste-select"
             />
             <Button
               type="primary"
@@ -3902,6 +4074,13 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               BUFFERを解除
             </Button>
             <Button
+              disabled={undoCount === 0}
+              onClick={undo}
+              title="直前の一括操作を元に戻します（Ctrl+Z）"
+            >
+              元に戻す（Ctrl+Z）
+            </Button>
+            <Button
               type="text"
               disabled={selectedCells.size === 0}
               onClick={() => {
@@ -3920,6 +4099,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             Shift+クリック=矩形選択）。
             セルの右クリックメニューからも「BUFFER」を設定できます（貼り付けは
             BUFFER も引き継ぎます）。
+            一括操作は Ctrl+Z で最大 3 回まで元に戻せます。
           </Text>
         </div>
       )}
@@ -4004,12 +4184,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               return same ? prev : next;
             });
           }}
+          // 列幅を固定し、長い内容で列が伸びてヘッダーとボディがずれるのを防ぐ
+          tableLayout="fixed"
           scroll={{
-            // 左固定（番号60+備考190+役割70+社員番号90+名前90+所属160）
-            // + 週列 + 右固定（操作 150）
+            // 左固定列の合計 + 週列 + 右固定（操作）
+            // ※列幅と必ず同じ値（wsLayout）から算出する
             // ※scroll.y は指定しない（rc-table の列幅計測・スクロール同期による
             //   強制同期レイアウトを避けるため。縦方向はページ送りで代替する）
-            x: FIXED_LEFT_WIDTH + weeks.length * WEEK_COL_WIDTH + 150,
+            x: fixedLeftWidth + weeks.length * wsLayout.week + wsLayout.op,
           }}
         />
       </div>
@@ -4047,7 +4229,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
                 value={transferDeptId}
                 onChange={setTransferDeptId}
                 placeholder="新しい所属を選択"
-                style={{ width: 220 }}
+                className="ws-transfer-select"
                 options={departments
                   .filter((d) => d.departmentId !== transferRow.departmentId)
                   .map((d) => ({
@@ -4061,7 +4243,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
               <Select
                 value={transferWeekKey}
                 onChange={setTransferWeekKey}
-                style={{ width: 220 }}
+                className="ws-transfer-select"
                 options={transferWeekOptions}
               />
             </div>

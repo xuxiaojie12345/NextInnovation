@@ -108,6 +108,13 @@
   }
 }
 
+@media (max-width: 560px) {
+  .jinan-stat-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+}
+
 /* 算出式（定義）のリスト */
 .jinan-formula-list {
   margin: 0;

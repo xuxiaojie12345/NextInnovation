@@ -587,6 +587,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             tableLayout="fixed"
             columns={columns}
             dataSource={users}
+            scroll={{ x: 895 }}
             pagination={false}
           />
         </Spin>

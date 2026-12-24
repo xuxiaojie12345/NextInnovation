@@ -524,6 +524,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
           rowClassName={(row) =>
             row.id === editingId ? "holiday-row-editing" : ""
           }
+          scroll={{ x: 720 }}
           pagination={{ pageSize: 8, size: "small", showSizeChanger: false }}
         />
       </Card>

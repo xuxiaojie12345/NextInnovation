@@ -1,5 +1,24 @@
 /* ===== アプリ全体レイアウト ===== */
 
+/* 画面幅に応じた共通余白（レスポンシブの基準値） */
+:root {
+  --page-pad: clamp(8px, 1.2vw, 16px);
+  --gap-sm: clamp(6px, 0.8vw, 12px);
+  --gap-md: clamp(8px, 1vw, 16px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 .app-shell {
   min-height: 100vh;
   display: flex;
@@ -9,6 +28,11 @@
 
 .app-main {
   flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.app-view {
   min-width: 0;
 }
 
@@ -20,8 +44,10 @@
 /* ===== 追加系 画面（要員情報 / プロジェクト管理）の共通枠 ===== */
 
 .screen-page {
-  padding: 16px;
+  padding: var(--page-pad);
   box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
 }
 
 .screen-header {
@@ -33,6 +59,12 @@
   margin-bottom: 12px;
 }
 
+/* 画面ヘッダーの右側（タグ・ボタン群）も折り返して収める */
+.screen-header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* ヘッダーの左（タイトル・説明）は残り幅いっぱい */
 .screen-header > div:first-child {
   flex: 1 1 auto;
@@ -41,6 +73,12 @@
 
 .screen-card {
   max-width: 960px;
+  width: 100%;
+}
+
+/* テーブルは常に画面幅を超えない（横スクロールはテーブル内部で行う） */
+.ant-table-wrapper {
+  max-width: 100%;
 }
 
 /* 部門管理のカード：項目が増えたため、デフォルトより広げてボタン等を折り返さない */
@@ -84,4 +122,43 @@
 /* 一括読み込みプレビュー：ファイル内重複の行（取り込まない行）を薄くハイライト */
 .personnel-import-row-dup > td {
   background: #fff1f0 !important;
+}
+
+/* ===== レスポンシブ（全画面共通） ===== */
+@media (max-width: 992px) {
+  .screen-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ant-card .ant-card-head {
+    padding: 0 12px;
+  }
+
+  .ant-card .ant-card-body {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 768px) {
+  .screen-card,
+  .screen-card.dept-wide-card {
+    max-width: 100%;
+  }
+
+  .screen-header .ant-typography h4,
+  .screen-header h4.ant-typography {
+    font-size: 18px;
+  }
+
+  /* カードのタイトル行（extra を含む）は折り返して収める */
+  .ant-card .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .ant-card .ant-card-extra {
+    margin-left: 0;
+    max-width: 100%;
+  }
 }

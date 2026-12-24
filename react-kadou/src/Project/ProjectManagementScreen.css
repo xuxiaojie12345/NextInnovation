@@ -133,3 +133,49 @@
 .screen-card.project-list-card {
   max-width: 100%;
 }
+
+/* ===== レスポンシブ ===== */
+@media (max-width: 1200px) {
+  /* 項目が詰まりすぎないよう、一定幅で折り返して複数行に並べる */
+  .project-form-grid > div,
+  .project-form-grid > div.project-field-abbr,
+  .project-form-grid > div.project-field-name,
+  .project-form-grid > div.project-field-code {
+    flex: 1 1 180px !important;
+  }
+
+  .project-form-grid > div.project-field-pair {
+    flex: 1 1 260px !important;
+  }
+}
+
+@media (max-width: 992px) {
+  /* フォームカードと一覧カードを縦に並べる */
+  .project-form-row {
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 768px) {
+  .project-form-grid > div,
+  .project-form-grid > div.project-field-abbr,
+  .project-form-grid > div.project-field-name,
+  .project-form-grid > div.project-field-code,
+  .project-form-grid > div.project-field-pair {
+    flex: 1 1 100% !important;
+  }
+
+  .project-field-pair {
+    grid-template-columns: 1fr;
+  }
+
+  .project-field-check-group {
+    flex-wrap: wrap;
+  }
+
+  /* 絶対配置のエラー文は、1 列表示では下の項目と重なるため通常フローに戻す */
+  .project-field-dept-error {
+    position: static;
+    margin-top: 2px;
+  }
+}

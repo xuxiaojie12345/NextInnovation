@@ -444,6 +444,7 @@ const DepartmentManagementScreen: React.FC<DepartmentManagementScreenProps> = ({
             rowClassName={(row) =>
               row.departmentId === editingId ? "project-row-editing" : ""
             }
+            scroll={{ x: 990 }}
             pagination={{ pageSize: 8, size: "small", showSizeChanger: false }}
           />
         </Spin>

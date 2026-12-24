@@ -59,6 +59,7 @@ export const MESSAGES: Record<string, string> = {
   I_KADOU_036: "未割当（クリア）",
   I_KADOU_037: "{0} セル",
   I_KADOU_038: "{0} セルを貼り付けました。",
+  I_KADOU_039: "直前の一括操作を元に戻しました（残り撤回可能 {0} 回）。",
 
   // ---- 注意・確認 ----
   W_KADOU_037: "{0}を入力してください。",
