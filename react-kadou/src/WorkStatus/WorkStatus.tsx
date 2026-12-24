@@ -677,21 +677,42 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     });
   }, []);
 
-  // ---- 複数選択の一括操作の撤回（Ctrl+Z、最大 3 回） ----
-  // ※assignment / unpaid / changedCells はすべて不可変更新のため、
-  //   操作前の state 参照をそのまま積むだけでよい（深いコピーは不要）。
+  // ---- 編集操作の撤回（Ctrl+Z：保存データに戻るまで何度でも撤回可能） ----
+  // ※すべての編集は不可変更新のため、操作前の state 参照をそのまま積むだけでよい
+  //   （深いコピーは不要）。保存成功・再取得で履歴をクリアする。
   type UndoSnapshot = {
     assignment: AssignmentMap;
     unpaid: UnpaidMap;
     changedCells: Set<string>;
     selectedCells: Set<string>;
+    draftRows: WorkStatusRow[];
+    deletedEmployeeNos: string[];
+    renumberedEmployees: { from: string; to: string }[];
+    leavePlanEdits: Record<string, string>;
   };
-  const MAX_UNDO = 3;
   const undoStackRef = useRef<UndoSnapshot[]>([]);
   const [undoCount, setUndoCount] = useState(0);
   // イベントハンドラから同期的に「操作前の state」を参照するための ref
-  const undoStateRef = useRef({ assignment, unpaid, changedCells, selectedCells });
-  undoStateRef.current = { assignment, unpaid, changedCells, selectedCells };
+  const undoStateRef = useRef({
+    assignment,
+    unpaid,
+    changedCells,
+    selectedCells,
+    draftRows,
+    deletedEmployeeNos,
+    renumberedEmployees,
+    leavePlanEdits,
+  });
+  undoStateRef.current = {
+    assignment,
+    unpaid,
+    changedCells,
+    selectedCells,
+    draftRows,
+    deletedEmployeeNos,
+    renumberedEmployees,
+    leavePlanEdits,
+  };
 
   const captureUndo = useCallback((): UndoSnapshot => {
     const s = undoStateRef.current;
@@ -700,28 +721,31 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       unpaid: s.unpaid,
       changedCells: s.changedCells,
       selectedCells: new Set(s.selectedCells),
+      draftRows: s.draftRows,
+      deletedEmployeeNos: s.deletedEmployeeNos,
+      renumberedEmployees: s.renumberedEmployees,
+      leavePlanEdits: s.leavePlanEdits,
     };
   }, []);
 
   const commitUndo = useCallback((snap: UndoSnapshot) => {
     const stack = undoStackRef.current;
     stack.push(snap);
-    if (stack.length > MAX_UNDO) stack.shift();
     setUndoCount(stack.length);
   }, []);
 
-  /** 一括操作の直前に呼ぶ（操作前の状態を撤回履歴へ積む） */
+  /** 編集操作の直前に呼ぶ（操作前の状態を撤回履歴へ積む） */
   const pushUndo = useCallback(() => {
     commitUndo(captureUndo());
   }, [captureUndo, commitUndo]);
 
-  /** 撤回履歴をクリアする（保存成功・再取得・選択モード解除時） */
+  /** 撤回履歴をクリアする（保存成功・再取得時） */
   const clearUndo = useCallback(() => {
     undoStackRef.current = [];
     setUndoCount((prev) => (prev === 0 ? prev : 0));
   }, []);
 
-  /** Ctrl+Z: 直近の一括操作を元に戻す */
+  /** Ctrl+Z: 直近の編集操作を元に戻す */
   const undo = useCallback(() => {
     const stack = undoStackRef.current;
     if (stack.length === 0) return;
@@ -730,6 +754,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     setUnpaid(snap.unpaid);
     setChangedCells(snap.changedCells);
     setSelectedCells(snap.selectedCells);
+    setDraftRows(snap.draftRows);
+    setDeletedEmployeeNos(snap.deletedEmployeeNos);
+    setRenumberedEmployees(snap.renumberedEmployees);
+    setLeavePlanEdits(snap.leavePlanEdits);
     setUndoCount(stack.length);
     message.info(messageInfo("I_KADOU_039", [stack.length]));
   }, []);
@@ -1036,6 +1064,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           message.error(messageInfo("E_KADOU_109"));
           return false;
         }
+        pushUndo();
         setDraftRows((prev) =>
           prev.map((r) =>
             r.key === rowKey
@@ -1094,6 +1123,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
       // 割当・BUFFER を新しい社員番号へ引き継ぐ
       // （新番号の週次データは保存時に全件削除して、旧番号の内容で作り直す）
+      pushUndo();
       setAssignment((prev) => {
         if (!currentNo || !prev[currentNo]) return prev;
         const next = { ...prev };
@@ -1137,7 +1167,15 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       setDirty(true);
       return true;
     },
-    [assignment, unpaid, draftRows, lookupPersonnel, savedBaseline, pastYear],
+    [
+      assignment,
+      unpaid,
+      draftRows,
+      lookupPersonnel,
+      savedBaseline,
+      pastYear,
+      pushUndo,
+    ],
   );
 
   /** 退場予定（備考）の変更。保存ボタンで要員マスタへ確定する（行ごとの値） */
@@ -1158,16 +1196,18 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           ? (row.leavePlan ?? "")
           : (master?.leavePlan ?? "");
       if (currentLeavePlan === leavePlan) return;
+      pushUndo();
       // 表示用に行単位で保持する（異動前・異動後は別々の備考）
       setLeavePlanEdits((prev) => ({ ...prev, [row.key]: leavePlan }));
     },
-    [draftRows, employeeMaster, fetchedPersonnel, pastYear],
+    [draftRows, employeeMaster, fetchedPersonnel, pastYear, pushUndo],
   );
 
   /** 行追加（社員番号未入力の行を表示行に追加する。要員マスタは変更しない） */
   const handleAddRow = useCallback(() => {
     // 過年度は参照のみ
     if (pastYear) return;
+    pushUndo();
     const key = nextRowKey();
     setDraftRows((prev) => [
       ...prev,
@@ -1183,7 +1223,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     gotoLastPageRef.current = true;
     setDirty(true);
     message.success(messageInfo("I_KADOU_024"));
-  }, [nextRowKey, pastYear]);
+  }, [nextRowKey, pastYear, pushUndo]);
 
   /**
    * 行削除（要員マスタは削除せず、その行の業務データだけを削除する）
@@ -1205,6 +1245,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       const isLastRowOfEmployee =
         employeeNo !== "" &&
         !draftRows.some((r) => r.key !== rowKey && r.employeeNo === employeeNo);
+      pushUndo();
       // 業務データ（割当・BUFFER）を削除する。要員マスタは削除しない
       // ・異動で分割された行は、有効期間外の週（別の行の期間）の実績を残す
       // ・最後の行を削除した場合は、再追加しても過去の割当が戻らないよう全件削除する
@@ -1320,7 +1361,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         messageInfo(isLastRowOfEmployee ? "I_KADOU_025" : "I_KADOU_026"),
       );
     },
-    [draftRows, pastYear],
+    [draftRows, pastYear, pushUndo],
   );
 
   /** 保存（下書きを確定して親へ渡す。要員マスタは含めない） */
@@ -1631,6 +1672,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       .format("YYYY-MM-DD");
     const newKey = nextRowKey();
     const deptName = departmentLabelOf(departments, transferDeptId);
+    pushUndo();
     setDraftRows((prev) => {
       const index = prev.findIndex((r) => r.key === transferRowKey);
       if (index < 0) return prev;
@@ -1674,6 +1716,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     nextRowKey,
     departments,
     currentMonday,
+    pushUndo,
   ]);
 
   /** 所属変更ダイアログの対象行 */
@@ -1946,8 +1989,9 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
 
   /** 1セルの「無償支援（契約外・非計費）」フラグを解除する */
   const clearUnpaidAt = useCallback(
-    (personId: string, weekKey: string) => {
+    (personId: string, weekKey: string, skipUndo = false) => {
       if (!personId) return;
+      if (!skipUndo) pushUndo();
       markCellChanged(personId, weekKey);
       setUnpaid((prev) => {
         if (!prev[personId]?.[weekKey]) return prev;
@@ -1957,13 +2001,14 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       });
       setDirty(true);
     },
-    [markCellChanged],
+    [markCellChanged, pushUndo],
   );
 
   /** 1セルの「無償支援（契約外・非計費）」フラグを設定/解除する */
   const setUnpaidAt = useCallback(
     (personId: string, weekKey: string, on: boolean) => {
       if (!personId) return;
+      pushUndo();
       markCellChanged(personId, weekKey);
       setUnpaid((prev) => {
         const cell = { ...(prev[personId] ?? {}) };
@@ -1973,7 +2018,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       });
       setDirty(true);
     },
-    [markCellChanged],
+    [markCellChanged, pushUndo],
   );
 
   /** セルが「無償支援（契約外・非計費）」か */
@@ -1988,6 +2033,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   const setAssignmentAt = useCallback(
     (personId: string, weekKey: string, projectId: string | null) => {
       if (!personId) return;
+      pushUndo();
       setAssignment((prev) => {
         const cell = { ...(prev[personId] ?? {}) };
         if (projectId === null) {
@@ -1997,10 +2043,10 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         }
         return { ...prev, [personId]: cell };
       });
-      clearUnpaidAt(personId, weekKey);
+      clearUnpaidAt(personId, weekKey, true);
       setDirty(true);
     },
-    [clearUnpaidAt],
+    [clearUnpaidAt, pushUndo],
   );
 
   /**
@@ -2023,6 +2069,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
         const startMonday = weeks[from].monday;
         const yearEndMonday = yearEndMondayOf(year);
         const keys = buildWeekKeys(startMonday, yearEndMonday);
+        pushUndo();
         setAssignment((prev) => {
           const cell = { ...(prev[personId] ?? {}) };
           keys.forEach((k) => {
@@ -2031,7 +2078,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
           return { ...prev, [personId]: cell };
         });
         // プロジェクトを変更したため、対象週の「無償支援」は自動解除する
-        keys.forEach((k) => clearUnpaidAt(personId, k));
+        keys.forEach((k) => clearUnpaidAt(personId, k, true));
         setDirty(true);
         return;
       }
@@ -2044,6 +2091,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       clearUnpaidAt,
       currentMonday,
       year,
+      pushUndo,
     ],
   );
 
@@ -2633,8 +2681,6 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       shiftBaseRef.current = null;
       ctrlExtraRef.current = new Set();
       shiftPrevSelectionRef.current = new Set();
-      // 選択モードを抜けたら撤回履歴もクリアする（単一セル編集を誤って戻さないため）
-      clearUndo();
     }
   };
 
@@ -2687,7 +2733,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
       targets.forEach((weekKeys, employeeNo) => {
         // プロジェクトを変更したため、対象週の「無償支援」は自動解除する
         // （clearUnpaidAt が変更セルの記録も行う）
-        weekKeys.forEach((weekKey) => clearUnpaidAt(employeeNo, weekKey));
+        weekKeys.forEach((weekKey) => clearUnpaidAt(employeeNo, weekKey, true));
       });
       setDirty(true);
     },
@@ -3148,12 +3194,11 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
   }, [selectMode, selectedCells, handleBlockCopy, handleBlockPaste]);
 
   /**
-   * Ctrl+Z: 複数選択での一括操作（貼り付け・未割当・BUFFER 設定/解除・ブロック貼り付け）を
-   * 元に戻す（最大 3 回）。
+   * Ctrl+Z: 直近の編集操作（セル編集・一括操作・行追加/削除・異動・社員番号変更・備考）を
+   * 元に戻す（保存データに戻るまで何度でも）。
    * ※入力欄・弹层内はブラウザ標準の元に戻すに任せる。
    */
   useEffect(() => {
-    if (!selectMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       if (e.key.toLowerCase() !== "z") return;
@@ -3183,7 +3228,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectMode, saving, undo]);
+  }, [saving, undo]);
 
   // ---- セルの右クリックメニュー（無償支援の設定/解除・コピー・クリア） ----
   /** セルの右クリックメニューを開く */
@@ -4099,7 +4144,7 @@ const WorkStatus: React.FC<WorkStatusProps> = ({
             Shift+クリック=矩形選択）。
             セルの右クリックメニューからも「BUFFER」を設定できます（貼り付けは
             BUFFER も引き継ぎます）。
-            一括操作は Ctrl+Z で最大 3 回まで元に戻せます。
+            編集操作は Ctrl+Z で変更がなくなるまで元に戻せます。
           </Text>
         </div>
       )}
