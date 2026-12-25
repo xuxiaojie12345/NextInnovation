@@ -135,7 +135,7 @@
 }
 
 /* ===== レスポンシブ ===== */
-@media (max-width: 1200px) {
+@media (max-width: 1300px) {
   /* 項目が詰まりすぎないよう、一定幅で折り返して複数行に並べる */
   .project-form-grid > div,
   .project-form-grid > div.project-field-abbr,
