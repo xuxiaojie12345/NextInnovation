@@ -69,6 +69,8 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   departments,
   allowManage,
 }) => {
+  const [userIdError, setUserIdError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [userId, setUserId] = useState("");
   const [name, setName] = useState("");
@@ -120,6 +122,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
     setRole("bucho");
     setDepartmentId(undefined);
     setPassword("");
+    setPasswordError("");
   };
 
   const handleEdit = (user: AuthUser) => {
@@ -135,17 +138,30 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
   const handleSubmit = async () => {
     const id = userId.trim();
     const nm = name.trim();
+
     if (!id) {
       message.error("ユーザーIDを入力してください。");
+      return;
+    }
+
+    if (!/^[a-zA-Z0-9]+$/.test(id)) {
+      setUserIdError("ユーザーIDは半角英数字のみ入力できます。");
+      message.error("ユーザーIDは半角英数字のみ入力できます。");
       return;
     }
     if (!nm) {
       message.error("氏名を入力してください。");
       return;
     }
-    const passwordError = validatePassword(password);
-    if (passwordError) {
-      message.error(passwordError);
+    // 半角校验
+    if (!/^[\x20-\x7E]+$/.test(password)) {
+      setPasswordError("パスワードは半角英数字と記号で入力してください。");
+      message.error("パスワードは半角英数字と記号で入力してください。");
+      return;
+    }
+    const passwordErrorMsg = validatePassword(password);
+    if (passwordErrorMsg) {
+      message.error(passwordErrorMsg);
       return;
     }
     if (users.some((u) => u.userId === id && u.userId !== editingId)) {
@@ -332,9 +348,21 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <span className="form-label">ユーザーID</span>
             <Input
               value={userId}
-              placeholder="例：bucho4"
-              maxLength={20}
-              onChange={(e) => setUserId(e.target.value)}
+              placeholder="例：user01"
+              maxLength={6}
+              status={userIdError ? "error" : ""}
+              onChange={(e) => {
+                const val = e.target.value;
+                setUserId(val);
+
+                // 只允许半角英数字；其他内容都算非法
+                if (!/^[a-zA-Z0-9]*$/.test(val)) {
+                  setUserIdError("ユーザーIDは半角英数字のみ入力できます。");
+                  message.error("ユーザーIDは半角英数字のみ入力できます。");
+                } else {
+                  setUserIdError("");
+                }
+              }}
             />
           </div>
           <div className="form-field">
@@ -342,7 +370,7 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <Input
               value={name}
               placeholder="例：山田 一郎"
-              maxLength={30}
+              maxLength={10}
               onChange={(e) => setName(e.target.value)}
             />
           </div>
@@ -376,7 +404,23 @@ const UserManagementScreen: React.FC<UserManagementScreenProps> = ({
             <Input.Password
               value={password}
               maxLength={PASSWORD_MAX_LENGTH}
-              onChange={(e) => setPassword(e.target.value)}
+              status={passwordError ? "error" : ""}
+              onChange={(e) => {
+                const val = e.target.value;
+                setPassword(val);
+
+                // 半角英数字 + 半角記号のみ許可
+                if (!/^[\x20-\x7E]*$/.test(val)) {
+                  setPasswordError(
+                    "パスワードは半角英数字と記号で入力してください。",
+                  );
+                  message.error(
+                    "パスワードは半角英数字と記号で入力してください。",
+                  );
+                } else {
+                  setPasswordError("");
+                }
+              }}
             />
           </div>
           <Space className="user-form-actions">
