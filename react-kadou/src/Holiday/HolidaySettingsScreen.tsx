@@ -84,7 +84,7 @@ const HolidaySettingsScreen: React.FC<HolidaySettingsScreenProps> = ({
   // フォーム（新規追加 / 編集で共用）
   const [newDate, setNewDate] = useState<Dayjs | null>(null);
   const [newName, setNewName] = useState('');
-  const [newKind, setNewKind] = useState<HolidayKind | null>(null);
+  const [newKind, setNewKind] = useState<HolidayKind | null>('会社休日');
 
   // 編集開始時にフォームへスクロールするための参照
   const formRef = useRef<HTMLDivElement>(null);
